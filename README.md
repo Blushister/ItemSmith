@@ -65,7 +65,7 @@ an item and nothing else.
 
 ## What it does
 
-**Editing.** Eight tabs: appearance, stats, components, abilities, aura, tooltip, raw NBT.
+**Editing.** Seven tabs: appearance, stats, components, abilities, aura, tooltip, raw NBT.
 Gradients on names and lore, a live preview of the aura drawn from the same formulas the world
 uses, and a tooltip preview rendered through the game's own pipeline rather than imitated.
 
@@ -97,4 +97,10 @@ chest, and nothing at all when nothing is revoked.
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+GNU Lesser General Public License, version 3 or later. The text is in
+[COPYING.LESSER](COPYING.LESSER) and [COPYING](COPYING); [NOTICE.md](NOTICE.md) says what it
+means in practice.
+
+You may run it anywhere and change it freely. If you hand a modified Itemsmith to anyone, the
+modifications travel with it under the same licence. Another mod may depend on Itemsmith and
+keep whatever licence it likes.
