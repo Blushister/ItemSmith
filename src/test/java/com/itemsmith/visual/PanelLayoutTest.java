@@ -1,0 +1,164 @@
+package com.itemsmith.visual;
+
+import net.minecraft.SharedConstants;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.Bootstrap;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * A hand-arranged layout is written by one client and drawn by every other.
+ *
+ * <p>That is the whole reason this needs testing rather than only looking right on screen.
+ * The tag travels on the item, so the reader has to survive a layout that was truncated,
+ * written by an older version, or built by somebody who edited the NBT by hand to see what
+ * would happen. A width taken on trust is a tooltip that covers the screen of whoever looks
+ * at the item, and they never chose to see it.</p>
+ */
+class PanelLayoutTest {
+
+    @BeforeAll
+    static void bootstrapMinecraft() throws Exception {
+        Class<?> loadingModList = Class.forName("net.neoforged.fml.loading.LoadingModList");
+        loadingModList
+                .getMethod("of", List.class, List.class, List.class, List.class, Map.class)
+                .invoke(null, List.of(), List.of(), List.of(), List.of(), Map.of());
+
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    private static PanelLayout sample() {
+        return new PanelLayout(184, 0.14F, PanelLayout.Corner.NOTCH,
+                List.of(PanelLayout.Block.iconName(PanelLayout.Frame.DIAMOND, PanelLayout.Align.LEFT),
+                        PanelLayout.Block.badges(PanelLayout.Align.CENTRE),
+                        PanelLayout.Block.rule(PanelLayout.Rule.GEM)),
+                List.of(PanelLayout.Block.gap(3), PanelLayout.Block.foot()));
+    }
+
+    @Test
+    @DisplayName("a layout survives the trip to NBT and back unchanged")
+    void roundTrip() {
+        PanelLayout before = sample();
+        PanelLayout after = PanelLayout.fromTag(before.toTag());
+
+        assertEquals(before, after);
+        assertEquals(3, after.bodyIndex());
+        assertEquals(5, after.rows().size());
+    }
+
+    @Test
+    @DisplayName("an absurd width is clamped rather than believed")
+    void widthIsClamped() {
+        CompoundTag tag = sample().toTag();
+        tag.putInt("w", 4000);
+        assertEquals(PanelLayout.MAX_WIDTH, PanelLayout.fromTag(tag).width());
+
+        tag.putInt("w", -50);
+        assertEquals(PanelLayout.MIN_WIDTH, PanelLayout.fromTag(tag).width());
+    }
+
+    @Test
+    @DisplayName("a tint bright enough to drown the text is clamped")
+    void tintIsClamped() {
+        CompoundTag tag = sample().toTag();
+        tag.putFloat("t", 5.0F);
+
+        // The ground is read against, not read.
+        assertEquals(PanelLayout.MAX_TINT, PanelLayout.fromTag(tag).tint(), 0.0001F);
+    }
+
+    @Test
+    @DisplayName("a layout with more rows than anyone could want is cut down")
+    void rowsAreCapped() {
+        List<PanelLayout.Block> many = new ArrayList<>();
+        for (int i = 0; i < 40; i++) many.add(PanelLayout.Block.rule(PanelLayout.Rule.THIN));
+
+        PanelLayout huge = new PanelLayout(180, 0.1F, PanelLayout.Corner.NONE, many, many);
+        PanelLayout read = PanelLayout.fromTag(huge.toTag());
+
+        assertTrue(read.rows().size() <= PanelLayout.MAX_ROWS,
+                "read back " + read.rows().size() + " rows");
+    }
+
+    @Test
+    @DisplayName("a row of a kind this version does not know is dropped, not fatal")
+    void unknownRowsAreSkipped() {
+        CompoundTag tag = sample().toTag();
+        CompoundTag stranger = new CompoundTag();
+        stranger.putString("k", "SOMETHING_FROM_THE_FUTURE");
+        tag.getList("p", 10).add(stranger);
+
+        PanelLayout read = PanelLayout.fromTag(tag);
+        assertNotNull(read);
+        assertEquals(3, read.prologue().size(), "the unknown row should simply not be there");
+    }
+
+    @Test
+    @DisplayName("moving a row across the body is what puts it under the text")
+    void rowsMoveAcrossTheBody() {
+        PanelLayout before = sample();
+        List<PanelLayout.Block> rows = new ArrayList<>(before.rows());
+
+        // Take the tags from the head and drop them at the very end.
+        PanelLayout.Block tags = rows.remove(1);
+        rows.add(tags);
+        PanelLayout after = before.withRows(rows, before.bodyIndex() - 1);
+
+        assertEquals(2, after.prologue().size());
+        assertEquals(3, after.epilogue().size());
+        assertTrue(after.hasBadges());
+        assertEquals(PanelLayout.Kind.BADGES,
+                after.epilogue().get(after.epilogue().size() - 1).kind());
+    }
+
+    @Test
+    @DisplayName("cycling a row changes only what that kind of row draws with")
+    void cyclingStaysInItsLane() {
+        PanelLayout.Block rule = PanelLayout.Block.rule(PanelLayout.Rule.THIN);
+        assertEquals(PanelLayout.Rule.TICKED, rule.cycleVariant().rule());
+        assertSame(rule.align(), rule.cycleAlign().align(), "a rule has nothing to range");
+
+        PanelLayout.Block name = PanelLayout.Block.name(PanelLayout.Align.LEFT);
+        assertEquals(PanelLayout.Align.CENTRE, name.cycleAlign().align());
+        assertEquals(name, name.cycleVariant(), "a name has no variant to cycle");
+    }
+
+    @Test
+    @DisplayName("a label uses its own layout when it has one, and its preset otherwise")
+    void labelPrefersItsOwnLayout() {
+        ItemLabel label = new ItemLabel();
+        label.theme(ItemLabel.Theme.ARCANE);
+        assertNull(label.layout());
+        assertEquals(PanelPresets.of(ItemLabel.Theme.ARCANE), label.panel());
+
+        PanelLayout mine = sample().withWidth(200);
+        label.layout(mine);
+        assertEquals(mine, label.panel());
+
+        // And it travels with the item rather than being rebuilt from the theme.
+        ItemLabel read = ItemLabel.fromTag(label.toTag());
+        assertEquals(mine, read.panel());
+
+        read.layout(null);
+        assertEquals(PanelPresets.of(ItemLabel.Theme.ARCANE), read.panel());
+    }
+
+    @Test
+    @DisplayName("an empty or missing tag means no custom layout, not a broken one")
+    void emptyTagIsNoLayout() {
+        assertNull(PanelLayout.fromTag(null));
+        assertNull(PanelLayout.fromTag(new CompoundTag()));
+    }
+}

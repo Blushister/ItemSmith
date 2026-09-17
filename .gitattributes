@@ -1,0 +1,13 @@
+# Let Git decide what is text, and normalise it to LF in the repository.
+* text=auto
+
+# The wrapper is a shell script wherever it runs: CRLF here breaks it on Linux.
+gradlew text eol=lf
+gradle/wrapper/gradle-wrapper.properties text eol=lf
+
+# Windows scripts want their own endings.
+*.bat text eol=crlf
+
+# Treated as opaque, never converted, never shown as a diff.
+*.png binary
+*.jar binary

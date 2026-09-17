@@ -1,0 +1,95 @@
+package com.itemsmith.client.tooltip;
+
+import com.itemsmith.config.ItemsmithConfig;
+import com.itemsmith.visual.ItemLabel;
+import com.itemsmith.visual.PanelLayout;
+import com.itemsmith.visual.LabelStorage;
+import com.mojang.datafixers.util.Either;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
+import net.neoforged.neoforge.client.event.RenderTooltipEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Turns a themed item's tooltip into a panel.
+ *
+ * <p>Vanilla hands every tooltip through one event with the elements already gathered and a
+ * maximum width still open, which is the whole opportunity. Setting the width is what makes
+ * lore wrap as prose instead of running off the screen, and the elements list is where a
+ * preset's rows can be slid in above and below the text.</p>
+ *
+ * <p>Two rules keep this from becoming everyone else's problem. It leaves immediately unless
+ * the stack carries an Itemsmith label with a decorated preset, so every other item in the
+ * game is untouched at the cost of one component lookup. And it never removes anything it did
+ * not put there, except the name line, which a preset redraws in a row of its own.</p>
+ */
+@OnlyIn(Dist.CLIENT)
+public final class LabelPanels {
+
+    private LabelPanels() {}
+
+    public static void register(IEventBus modBus) {
+        modBus.addListener(LabelPanels::registerFactories);
+        NeoForge.EVENT_BUS.addListener(LabelPanels::onGather);
+    }
+
+    private static void registerFactories(RegisterClientTooltipComponentFactoriesEvent event) {
+        event.register(PanelPiece.class, PanelRenderer::new);
+    }
+
+    private static void onGather(RenderTooltipEvent.GatherComponents event) {
+        if (!ItemsmithConfig.INSTANCE.tooltipsEnabled.get()) return;
+
+        ItemStack stack = event.getItemStack();
+        ItemLabel label = LabelStorage.read(stack);
+        if (label == null) return;
+
+        PanelLayout layout = label.panel();
+        if (!layout.decorated()) return;
+
+        // The one line that matters most: prose wraps to this instead of stretching the window.
+        event.setMaxWidth(layout.width());
+
+        List<Either<FormattedText, TooltipComponent>> elements = event.getTooltipElements();
+        if (elements.isEmpty()) return;
+
+        int accent = label.color();
+        Component title = stack.getHoverName();
+        List<Component> badges = LabelFacts.of(stack, label).badges(label);
+
+        // The name is redrawn by whichever row the layout gives it. Only ever element zero,
+        // and only when it is text -- another mod may have put something of its own in front.
+        if (layout.namesItem() && elements.get(0).left().isPresent()) elements.remove(0);
+
+        List<Either<FormattedText, TooltipComponent>> prologue = new ArrayList<>();
+        boolean first = true;
+        for (PanelLayout.Block block : layout.prologue()) {
+            if (skip(block, badges)) continue;
+            prologue.add(Either.right(
+                    new PanelPiece(block, layout, accent, first, stack, title, badges)));
+            first = false;
+        }
+        elements.addAll(0, prologue);
+
+        for (PanelLayout.Block block : layout.epilogue()) {
+            if (skip(block, badges)) continue;
+            elements.add(Either.right(
+                    new PanelPiece(block, layout, accent, false, stack, title, badges)));
+        }
+    }
+
+    /** A tag row with no tags would still take its height, leaving a hole in the panel. */
+    private static boolean skip(PanelLayout.Block block, List<Component> badges) {
+        return block.kind() == PanelLayout.Kind.BADGES && badges.isEmpty();
+    }
+
+}
