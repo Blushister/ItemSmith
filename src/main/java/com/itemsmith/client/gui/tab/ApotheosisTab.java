@@ -4,6 +4,7 @@ import com.itemsmith.client.gui.EditorScreen;
 import com.itemsmith.client.gui.EditorTab;
 import com.itemsmith.client.gui.Metrics;
 import com.itemsmith.client.gui.Theme;
+import com.itemsmith.client.gui.widget.LevelSlider;
 import com.itemsmith.client.gui.widget.SmithButton;
 import com.itemsmith.client.gui.widget.SmithEditBox;
 import com.itemsmith.client.state.EditorState;
@@ -13,6 +14,7 @@ import com.itemsmith.permission.PermissionNodes;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
@@ -28,10 +30,18 @@ import java.util.Map;
  * editor that offers a control doing nothing is worse than one that offers nothing: the staff
  * member sets a legendary rarity, hands out the item and finds out from the player.</p>
  *
- * <p>Laid out as two decisions rather than three. On the left the band and the sockets, which
- * are one choice each and read as the item's class. On the right the affixes, which is a list
- * you build: what the item already has at the top, what you can add underneath, filtered,
- * because a pack this size loads several hundred of them.</p>
+ * <p>The first version of this tab was that failure in miniature. It listed every affix the
+ * pack had loaded, several hundred of them, under ids differing only in their last word, and
+ * let any of them be put on any item at a level typed as a decimal. Apotheosis then ignored
+ * most of what was chosen, because an affix applies only to items of a fitting loot category
+ * <em>and</em> only when the item has a rarity at all -- so the tab appeared to work, saved
+ * without complaint, and produced nothing.</p>
+ *
+ * <p>So it now reads as the order the decisions are actually made in. The rarity comes first
+ * and gates the rest, because without one Apotheosis will not look at an affix. The affixes
+ * offered are the ones Apotheosis says would apply to <em>this</em> item at <em>that</em>
+ * rarity, under the names it gives them. And a level is a proportion on a slider, not a number
+ * out of two that nobody can be expected to know the meaning of.</p>
  */
 @OnlyIn(Dist.CLIENT)
 public final class ApotheosisTab implements EditorTab {
@@ -39,16 +49,17 @@ public final class ApotheosisTab implements EditorTab {
     private static final int FIELD_H = Metrics.FIELD;
     private static final int ROW_H = Metrics.ROW;
     private static final int CAPTION_H = Metrics.CAPTION;
+    private static final int NOTE_H = Metrics.NOTE;
     private static final int GAP = Metrics.GAP;
 
     /** Rarities are few and each is a colour: three to a row reads as a palette. */
     private static final int RARITY_COLUMNS = 3;
 
     /** How many affixes the search offers at once. Past this, refine the search. */
-    private static final int SUGGESTION_LIMIT = 24;
-    private static final int SUGGESTION_COLUMNS = 2;
+    private static final int SUGGESTION_LIMIT = 18;
 
-    private static final int SWATCH = 8;
+    /** The strip of rarity colour drawn across the top of each band button. */
+    private static final int BAND_H = 2;
 
     private String affixFilter = "";
 
@@ -59,16 +70,18 @@ public final class ApotheosisTab implements EditorTab {
 
     private int rarityCaptionY;
     private int rarityTop;
+    private int rarityCellW;
     private int socketCaptionY;
     private int socketRowY;
-    private int noteY;
+    private int socketNoteY;
 
     private int affixCaptionY;
     private int chosenTop;
     private int searchY;
     private int suggestionTop;
 
-    private List<String> rarities = List.of();
+    /** The ids behind the rarity grid, in the order it draws them: "" first, then the bands. */
+    private List<String> bands = List.of();
     private List<String> chosen = List.of();
     private List<String> suggestions = List.of();
 
@@ -90,24 +103,30 @@ public final class ApotheosisTab implements EditorTab {
 
     @Override
     public int requiredHeight(EditorState state, int width) {
-        int rarityRows = (rarityIds().size() + 1 + RARITY_COLUMNS - 1) / RARITY_COLUMNS;
+        int rarityRows = (bandIds().size() + RARITY_COLUMNS - 1) / RARITY_COLUMNS;
 
-        int left = CAPTION_H + rarityRows * ROW_H + GAP
-                + CAPTION_H + ROW_H + Metrics.NOTE * 2;
+        int left = CAPTION_H + rarityRows * ROW_H + NOTE_H + GAP
+                + CAPTION_H + ROW_H + NOTE_H;
 
-        int suggestionRows =
-                (suggestionIds().size() + SUGGESTION_COLUMNS - 1) / SUGGESTION_COLUMNS;
-        int right = CAPTION_H + chosenIds(state).size() * ROW_H + GAP
-                + ROW_H + suggestionRows * ROW_H;
+        int right = CAPTION_H
+                + Math.max(1, chosenIds(state).size()) * ROW_H + GAP
+                + ROW_H + suggestions.size() * ROW_H + NOTE_H;
 
         return Math.max(left, right);
     }
 
     // -- the lists the tab is built from --------------------------------------
 
-    private List<String> rarityIds() {
-        if (rarities.isEmpty()) rarities = ApotheosisCompat.rarityIds();
-        return rarities;
+    /** The rarity buttons: "no rarity" and then whatever the pack loaded. */
+    private List<String> bandIds() {
+        List<String> loaded = ApotheosisCompat.rarityIds();
+        if (bands.size() != loaded.size() + 1) {
+            List<String> built = new ArrayList<>(loaded.size() + 1);
+            built.add("");
+            built.addAll(loaded);
+            bands = List.copyOf(built);
+        }
+        return bands;
     }
 
     private List<String> chosenIds(EditorState state) {
@@ -116,23 +135,27 @@ public final class ApotheosisTab implements EditorTab {
     }
 
     /**
-     * Affixes matching the search, minus the ones already on the item.
+     * What can still be added: affixes that fit this item at this rarity, matching the search.
      *
-     * <p>Filtered on the short name as well as the full id, because nobody searching for a
-     * sharpening affix types the namespace first.</p>
+     * <p>Searched on the name Apotheosis gives as well as on the id, because that is what the
+     * list shows and therefore what somebody will type.</p>
      */
-    private List<String> suggestionIds() {
-        return suggestions;
-    }
-
     private List<String> searchAffixes(EditorState state) {
+        String rarity = state.gear().rarity();
+        if (rarity.isEmpty()) return List.of();
+
         String needle = affixFilter.toLowerCase(Locale.ROOT).trim();
         Map<String, Float> already = state.gear().affixes();
+        ItemStack stack = state.original();
 
         List<String> found = new ArrayList<>();
-        for (String id : ApotheosisCompat.affixIds()) {
+        for (String id : ApotheosisCompat.affixesFor(stack, rarity)) {
             if (already.containsKey(id)) continue;
-            if (!needle.isEmpty() && !id.toLowerCase(Locale.ROOT).contains(needle)) continue;
+            if (!needle.isEmpty()
+                    && !id.toLowerCase(Locale.ROOT).contains(needle)
+                    && !ApotheosisCompat.affixName(id).toLowerCase(Locale.ROOT).contains(needle)) {
+                continue;
+            }
 
             found.add(id);
             if (found.size() >= SUGGESTION_LIMIT) break;
@@ -163,22 +186,20 @@ public final class ApotheosisTab implements EditorTab {
      *
      * <p>Buttons rather than a cycling field, for the same reason the aura's patterns are:
      * the whole point of a rarity is the colour, and a colour is something you pick out of a
-     * set at a glance.</p>
+     * set at a glance. The band's own colour is drawn as a strip across the top of its button,
+     * since the button itself is painted in the editor's accent.</p>
      */
     private void layoutRarity(EditorScreen screen, EditorState state, int top, boolean editable) {
         rarityCaptionY = top;
         rarityTop = top + CAPTION_H;
 
-        List<String> ids = new ArrayList<>();
-        ids.add("");
-        ids.addAll(rarityIds());
-
-        int cellW = (leftWidth - (RARITY_COLUMNS - 1) * 3) / RARITY_COLUMNS;
+        List<String> ids = bandIds();
+        rarityCellW = (leftWidth - (RARITY_COLUMNS - 1) * 3) / RARITY_COLUMNS;
         String current = state.gear().rarity();
 
         for (int i = 0; i < ids.size(); i++) {
             String id = ids.get(i);
-            int bx = leftX + (i % RARITY_COLUMNS) * (cellW + 3);
+            int bx = leftX + (i % RARITY_COLUMNS) * (rarityCellW + 3);
             int by = rarityTop + (i / RARITY_COLUMNS) * ROW_H;
 
             Component label = id.isEmpty()
@@ -187,22 +208,43 @@ public final class ApotheosisTab implements EditorTab {
 
             boolean picked = id.equals(current);
             SmithButton button = picked
-                    ? SmithButton.accent(bx, by, cellW, FIELD_H, label, () -> {})
-                    : SmithButton.neutral(bx, by, cellW, FIELD_H, label, () -> {
-                        state.gear(state.gear().withRarity(id));
+                    ? SmithButton.accent(bx, by, rarityCellW, FIELD_H, label, () -> {})
+                    : SmithButton.neutral(bx, by, rarityCellW, FIELD_H, label, () -> {
+                        // Changing band changes which affixes apply, so the ones that no
+                        // longer fit are dropped rather than left to be silently ignored.
+                        state.gear(pruned(state, id));
                         screen.refreshLayout();
                     });
             button.enabled(editable);
             screen.addTabWidget(button);
-            if (!id.isEmpty()) screen.addTip(bx, by, cellW, FIELD_H, id);
+            screen.addTip(bx, by, rarityCellW, FIELD_H, id.isEmpty()
+                    ? translate("itemsmith.apotheosis.no_rarity.tip") : id);
         }
+    }
+
+    /**
+     * The gear at a new rarity, minus the affixes that no longer belong.
+     *
+     * <p>Dropping them is the honest move. Apotheosis would ignore them anyway, and an affix
+     * that is listed in the editor but does nothing in the world is exactly the confusion this
+     * tab was rewritten to remove.</p>
+     */
+    private static ApotheosisGear pruned(EditorState state, String rarity) {
+        ApotheosisGear gear = state.gear().withRarity(rarity);
+        if (rarity.isEmpty() || gear.affixes().isEmpty()) return gear;
+
+        List<String> fitting = ApotheosisCompat.affixesFor(state.original(), rarity);
+        for (String id : List.copyOf(gear.affixes().keySet())) {
+            if (!fitting.contains(id)) gear = gear.withoutAffix(id);
+        }
+        return gear;
     }
 
     /** How many gems the item takes. Zero is a real answer, so the field allows it. */
     private void layoutSockets(EditorScreen screen, EditorState state, boolean editable) {
-        int rarityRows = (rarityIds().size() + 1 + RARITY_COLUMNS - 1) / RARITY_COLUMNS;
+        int rarityRows = (bandIds().size() + RARITY_COLUMNS - 1) / RARITY_COLUMNS;
 
-        socketCaptionY = rarityTop + rarityRows * ROW_H + GAP;
+        socketCaptionY = rarityTop + rarityRows * ROW_H + NOTE_H + GAP;
         socketRowY = socketCaptionY + CAPTION_H;
 
         int valueX = Metrics.valueX(leftX, leftWidth);
@@ -223,9 +265,9 @@ public final class ApotheosisTab implements EditorTab {
         });
         screen.addTabWidget(box);
         screen.addTip(leftX, socketRowY, leftWidth, FIELD_H,
-                Component.translatable("itemsmith.apotheosis.sockets.tip").getString());
+                translate("itemsmith.apotheosis.sockets.tip"));
 
-        noteY = socketRowY + ROW_H;
+        socketNoteY = socketRowY + ROW_H;
     }
 
     /** What the item carries, then what can be added to it. */
@@ -233,38 +275,28 @@ public final class ApotheosisTab implements EditorTab {
         affixCaptionY = top;
         chosenTop = top + CAPTION_H;
 
+        boolean banded = !state.gear().rarity().isEmpty();
         List<String> ids = chosenIds(state);
+
         int removeW = Metrics.MINI;
-        int levelW = 30;
-        int nameW = rightWidth - removeW - levelW - 8;
+        int sliderW = 54;
+        int nameW = rightWidth - removeW - sliderW - 8;
 
         for (int i = 0; i < ids.size(); i++) {
             String id = ids.get(i);
             int rowY = chosenTop + i * ROW_H;
             float level = state.gear().affixes().getOrDefault(id, 0.0F);
 
-            SmithEditBox box = new SmithEditBox(screen.fontRef(), rightX + nameW + 4, rowY,
-                    levelW, FIELD_H, Component.literal(""));
-            box.setMaxLength(4);
-            box.setValue(String.format(Locale.ROOT, "%.2f", level));
-            box.setEditable(editable);
-            box.setFilter(text -> text.matches("[0-2]?(\\.\\d{0,2})?"));
-            box.setResponder(text -> {
-                try {
-                    if (text.isBlank()) return;
-                    float parsed = Float.parseFloat(text);
-                    if (parsed < ApotheosisGear.MIN_LEVEL || parsed > ApotheosisGear.MAX_LEVEL) {
-                        return;
-                    }
-                    state.gear(state.gear().withAffix(id, parsed));
-                } catch (NumberFormatException ignored) {
-                    // A lone "." slips past the filter; the old value simply stands.
-                }
-            });
-            screen.addTabWidget(box);
+            LevelSlider slider = new LevelSlider(rightX + nameW + 4, rowY, sliderW, FIELD_H,
+                    ApotheosisGear.MIN_LEVEL, ApotheosisGear.MAX_LEVEL, level,
+                    value -> state.gear(state.gear().withAffix(id, value)));
+            slider.active = editable;
+            screen.addTabWidget(slider);
+            screen.addTip(rightX + nameW + 4, rowY, sliderW, FIELD_H,
+                    translate("itemsmith.apotheosis.level.tip"));
 
             SmithButton remove = SmithButton.danger(
-                    rightX + nameW + levelW + 8, rowY, removeW, FIELD_H,
+                    rightX + nameW + sliderW + 8, rowY, removeW, FIELD_H,
                     Component.literal("x"), () -> {
                         state.gear(state.gear().withoutAffix(id));
                         screen.refreshLayout();
@@ -275,13 +307,15 @@ public final class ApotheosisTab implements EditorTab {
             screen.addTip(rightX, rowY, nameW, FIELD_H, id);
         }
 
-        searchY = chosenTop + ids.size() * ROW_H + GAP;
+        searchY = chosenTop + Math.max(1, ids.size()) * ROW_H + GAP;
+
+        boolean full = ids.size() >= ApotheosisGear.MAX_AFFIXES;
 
         SmithEditBox search = new SmithEditBox(screen.fontRef(), rightX, searchY,
                 rightWidth, FIELD_H, Component.literal(""));
         search.setMaxLength(48);
         search.setValue(affixFilter);
-        search.setEditable(editable);
+        search.setEditable(editable && banded && !full);
         search.setResponder(text -> {
             affixFilter = text;
             screen.refreshLayout();
@@ -290,25 +324,24 @@ public final class ApotheosisTab implements EditorTab {
 
         suggestionTop = searchY + ROW_H;
 
-        boolean full = ids.size() >= ApotheosisGear.MAX_AFFIXES;
-        int cellW = (rightWidth - (SUGGESTION_COLUMNS - 1) * 3) / SUGGESTION_COLUMNS;
+        // One per row rather than two columns: the names Apotheosis gives are sentences, and
+        // half a pane is not enough to read one in.
+        for (int i = 0; i < suggestions.size(); i++) {
+            String id = suggestions.get(i);
+            int by = suggestionTop + i * ROW_H;
 
-        List<String> found = suggestionIds();
-        for (int i = 0; i < found.size(); i++) {
-            String id = found.get(i);
-            int bx = rightX + (i % SUGGESTION_COLUMNS) * (cellW + 3);
-            int by = suggestionTop + (i / SUGGESTION_COLUMNS) * ROW_H;
-
-            SmithButton add = SmithButton.neutral(bx, by, cellW, FIELD_H,
-                    Component.literal(shortId(id)), () -> {
+            SmithButton add = SmithButton.neutral(rightX, by, rightWidth, FIELD_H,
+                    Component.literal(fit(screen, ApotheosisCompat.affixName(id), rightWidth - 8)),
+                    () -> {
                         // Half strength, because a fresh affix at its maximum is the commonest
                         // way an event reward turns out stronger than anybody intended.
-                        state.gear(state.gear().withAffix(id, 0.5F));
+                        state.gear(state.gear().withAffix(id, 1.0F));
+                        affixFilter = "";
                         screen.refreshLayout();
                     });
             add.enabled(editable && !full);
             screen.addTabWidget(add);
-            screen.addTip(bx, by, cellW, FIELD_H, id);
+            screen.addTip(rightX, by, rightWidth, FIELD_H, id);
         }
     }
 
@@ -319,13 +352,11 @@ public final class ApotheosisTab implements EditorTab {
         Theme.section(g, font, translate("itemsmith.apotheosis.rarity"),
                 leftX, rarityCaptionY, leftWidth);
 
-        // A swatch on the chosen band, since the button itself carries the accent colour
-        // rather than the rarity's own.
-        String current = state.gear().rarity();
-        if (!current.isEmpty()) {
-            int colour = 0xFF000000 | ApotheosisCompat.rarityColour(current);
-            g.fill(leftX, noteY + 2, leftX + SWATCH, noteY + 2 + SWATCH, colour);
-            g.drawString(font, current, leftX + SWATCH + 4, noteY + 3, Theme.TEXT_DIM, true);
+        drawBands(g, state);
+
+        if (ApotheosisCompat.rarityIds().isEmpty()) {
+            g.drawString(font, translate("itemsmith.apotheosis.not_loaded"),
+                    leftX, rarityTop + 2, Theme.TEXT_MUTE, true);
         }
 
         Theme.section(g, font, translate("itemsmith.apotheosis.sockets"),
@@ -333,35 +364,67 @@ public final class ApotheosisTab implements EditorTab {
         g.drawString(font, translate("itemsmith.apotheosis.count"),
                 leftX, socketRowY + 3, Theme.TEXT_DIM, true);
 
-        if (rarityIds().isEmpty()) {
-            g.drawString(font, translate("itemsmith.apotheosis.not_loaded"),
-                    leftX, rarityTop + 2, Theme.TEXT_MUTE, true);
-        }
-
         Theme.section(g, font, translate("itemsmith.apotheosis.affixes"),
                 rightX, affixCaptionY, rightWidth);
 
-        List<String> ids = chosen;
+        drawChosen(g, font, state);
+        drawFooter(g, font, state);
+    }
+
+    /** The rarity colours, as a strip across the top of each band's button. */
+    private void drawBands(GuiGraphics g, EditorState state) {
+        List<String> ids = bands;
         for (int i = 0; i < ids.size(); i++) {
-            g.drawString(font, shortId(ids.get(i)), rightX, chosenTop + i * ROW_H + 3,
-                    Theme.TEXT, true);
-        }
+            String id = ids.get(i);
+            if (id.isEmpty()) continue;
 
-        if (ids.isEmpty()) {
-            g.drawString(font, translate("itemsmith.apotheosis.no_affixes"),
-                    rightX, chosenTop + 2, Theme.TEXT_MUTE, true);
-        }
-
-        if (ids.size() >= ApotheosisGear.MAX_AFFIXES) {
-            g.drawString(font, translate("itemsmith.apotheosis.affix_limit"),
-                    rightX, searchY - Metrics.NOTE, Theme.WARN, true);
-        }
-
-        if (suggestions.isEmpty() && !affixFilter.isBlank()) {
-            g.drawString(font, translate("itemsmith.apotheosis.no_match"),
-                    rightX, suggestionTop + 2, Theme.TEXT_MUTE, true);
+            int bx = leftX + (i % RARITY_COLUMNS) * (rarityCellW + 3);
+            int by = rarityTop + (i / RARITY_COLUMNS) * ROW_H;
+            g.fill(bx, by, bx + rarityCellW, by + BAND_H,
+                    0xFF000000 | ApotheosisCompat.rarityColour(id));
         }
     }
+
+    private void drawChosen(GuiGraphics g, Font font, EditorState state) {
+        List<String> ids = chosen;
+        if (ids.isEmpty()) {
+            String key = state.gear().rarity().isEmpty()
+                    ? "itemsmith.apotheosis.needs_rarity"
+                    : "itemsmith.apotheosis.no_affixes";
+            g.drawString(font, translate(key), rightX, chosenTop + 3, Theme.TEXT_MUTE, true);
+            return;
+        }
+
+        int nameW = rightWidth - Metrics.MINI - 54 - 8;
+        for (int i = 0; i < ids.size(); i++) {
+            g.drawString(font, fitTo(font, ApotheosisCompat.affixName(ids.get(i)), nameW - 2),
+                    rightX, chosenTop + i * ROW_H + 3, Theme.TEXT, true);
+        }
+    }
+
+    /** What the state of the right column means, said where it is being wondered about. */
+    private void drawFooter(GuiGraphics g, Font font, EditorState state) {
+        int noteY = suggestionTop + suggestions.size() * ROW_H;
+
+        if (chosen.size() >= ApotheosisGear.MAX_AFFIXES) {
+            g.drawString(font, translate("itemsmith.apotheosis.affix_limit"),
+                    rightX, noteY, Theme.WARN, true);
+            return;
+        }
+        if (state.gear().rarity().isEmpty()) {
+            g.drawString(font, translate("itemsmith.apotheosis.needs_rarity"),
+                    rightX, searchY + 3, Theme.TEXT_MUTE, true);
+            return;
+        }
+        if (suggestions.isEmpty()) {
+            String key = affixFilter.isBlank()
+                    ? "itemsmith.apotheosis.none_fit"
+                    : "itemsmith.apotheosis.no_match";
+            g.drawString(font, translate(key), rightX, suggestionTop + 2, Theme.TEXT_MUTE, true);
+        }
+    }
+
+    // -- words -------------------------------------------------------------------
 
     /** The part of an id worth reading in a cell: its path, spaced out. */
     private static String shortId(String id) {
@@ -369,6 +432,17 @@ public final class ApotheosisTab implements EditorTab {
         String path = colon < 0 ? id : id.substring(colon + 1);
         int slash = path.lastIndexOf('/');
         return slash < 0 ? path : path.substring(slash + 1);
+    }
+
+    private static String fit(EditorScreen screen, String text, int width) {
+        return fitTo(screen.fontRef(), text, width);
+    }
+
+    private static String fitTo(Font font, String text, int width) {
+        if (font.width(text) <= width) return text;
+
+        String cut = font.plainSubstrByWidth(text, Math.max(4, width - font.width("...")));
+        return cut + "...";
     }
 
     private static String translate(String key) {

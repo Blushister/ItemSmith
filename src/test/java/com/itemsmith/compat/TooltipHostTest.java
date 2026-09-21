@@ -98,4 +98,54 @@ class TooltipHostTest {
                     host + " must redraw the name exactly when it builds the rows");
         }
     }
+
+    // -- the item's choice against the server's default ------------------------
+
+    /**
+     * The bug this pair of rules fixes: every Itemsmith item was handed to whichever tooltip
+     * mod the pack installed, which made the preset editor above it decide nothing at all.
+     */
+    @Test
+    @DisplayName("an item with no opinion follows the server's default")
+    void defaultAppliesToTheSilent() {
+        assertEquals(Preference.ITEMSMITH,
+                TooltipHost.effective(Preference.AUTO, Preference.ITEMSMITH));
+        assertEquals(Preference.SIMPLY_TOOLTIPS,
+                TooltipHost.effective(Preference.AUTO, Preference.SIMPLY_TOOLTIPS));
+        assertEquals(Preference.ITEMSMITH, TooltipHost.effective(null, null));
+    }
+
+    @Test
+    @DisplayName("an item that names a mod overrides the server's default")
+    void theItemWins() {
+        assertEquals(Preference.SIMPLY_TOOLTIPS,
+                TooltipHost.effective(Preference.SIMPLY_TOOLTIPS, Preference.ITEMSMITH));
+        assertEquals(Preference.ITEMSMITH,
+                TooltipHost.effective(Preference.ITEMSMITH, Preference.SIMPLY_TOOLTIPS));
+    }
+
+    /**
+     * Two items on the same client must be able to disagree: one drawn as a ledger by
+     * Itemsmith, the next in Simply Tooltips' ornate frame.
+     */
+    @Test
+    @DisplayName("two items on one client can have different owners")
+    void itemsMayDisagree() {
+        TooltipHost ours = TooltipHost.choose(true, true,
+                TooltipHost.effective(Preference.ITEMSMITH, Preference.AUTO));
+        TooltipHost theirs = TooltipHost.choose(true, true,
+                TooltipHost.effective(Preference.SIMPLY_TOOLTIPS, Preference.AUTO));
+
+        assertEquals(TooltipHost.ITEMSMITH, ours);
+        assertEquals(TooltipHost.SIMPLY_TOOLTIPS, theirs);
+    }
+
+    /** A house style of AUTO still means "whatever is installed", as it always did. */
+    @Test
+    @DisplayName("a default of AUTO still reaches for an installed tooltip mod")
+    void autoDefaultStillDefers() {
+        Preference asked = TooltipHost.effective(Preference.AUTO, Preference.AUTO);
+        assertEquals(TooltipHost.SIMPLY_TOOLTIPS, TooltipHost.choose(true, true, asked));
+        assertEquals(TooltipHost.ITEMSMITH, TooltipHost.choose(false, false, asked));
+    }
 }

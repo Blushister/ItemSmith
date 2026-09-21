@@ -79,6 +79,7 @@ public final class TooltipTab implements EditorTab {
     private int addCaptionY;
     private int windowCaptionY;
     private int hostRowY;
+    private int styleRowY;
     private int resetY;
     private int previewCaptionY;
 
@@ -114,6 +115,7 @@ public final class TooltipTab implements EditorTab {
                 + CAPTION_H + 2 * (STACK_ROW + GAP) + GAP
                 + CAPTION_H + STACK_ROW + GAP
                 + STACK_ROW + GAP
+                + (offersBorders(state) ? STACK_ROW + GAP : 0)
                 + STACK_ROW;
 
         return Math.max(left, right) + GAP + CAPTION_H + PREVIEW_H;
@@ -386,7 +388,7 @@ public final class TooltipTab implements EditorTab {
         hostRowY = windowY + STACK_ROW + GAP;
         layoutHost(screen, state, editable);
 
-        resetY = hostRowY + STACK_ROW + GAP;
+        resetY = Math.max(hostRowY, styleRowY) + STACK_ROW + GAP;
         boolean custom = state.label() != null && state.label().layout() != null;
 
         screen.addTabWidget(SmithButton.neutral(rightX, resetY, rightWidth, STACK_ROW,
@@ -397,24 +399,73 @@ public final class TooltipTab implements EditorTab {
     }
 
     /**
-     * Who draws the window, and what to ask them for.
+     * Who draws this item's window, and what to ask them for.
      *
-     * <p>The mod that owns the tooltip is a property of the pack, not of the item, so it is
-     * stated rather than offered: a staff member who cannot see that Simply Tooltips is in
-     * charge cannot understand why the panel rows stopped mattering. What is offered is the
-     * one thing the item can still ask for -- which of that mod's borders it wants -- and only
-     * when that mod is the one drawing.</p>
+     * <p>Offered rather than stated, which is the whole of the first version's mistake: it
+     * chose once per client, handed every Itemsmith item to whichever tooltip mod the pack
+     * had, and so quietly made the preset editor above it decide nothing at all. The choice
+     * belongs to the item, because it is a design decision -- a ledger preset and an ornate
+     * animated frame are two different intentions and both are wanted, on different items.</p>
+     *
+     * <p>Only the mods actually installed are offered. A button for a mod that is not there
+     * is a setting that does nothing, which is the same failure in a smaller shape.</p>
      */
     private void layoutHost(EditorScreen screen, EditorState state, boolean editable) {
-        if (com.itemsmith.compat.TooltipHosts.current()
-                != com.itemsmith.compat.TooltipHost.SIMPLY_TOOLTIPS) {
-            return;
+        List<com.itemsmith.compat.TooltipHost.Preference> offered = new ArrayList<>();
+        offered.add(com.itemsmith.compat.TooltipHost.Preference.ITEMSMITH);
+        if (com.itemsmith.compat.TooltipHosts.simplyReady()) {
+            offered.add(com.itemsmith.compat.TooltipHost.Preference.SIMPLY_TOOLTIPS);
+        }
+        if (com.itemsmith.compat.TooltipHosts.legendaryReady()) {
+            offered.add(com.itemsmith.compat.TooltipHost.Preference.LEGENDARY_TOOLTIPS);
         }
 
+        // With nothing else installed there is nothing to choose between, and a lone button
+        // that is always pressed is noise.
+        if (offered.size() > 1) layoutHostButtons(screen, state, offered, editable);
+
+        styleRowY = hostRowY + (offered.size() > 1 ? STACK_ROW + GAP : 0);
+        if (offersBorders(state)) layoutBorderStyle(screen, state, editable);
+    }
+
+    private void layoutHostButtons(EditorScreen screen, EditorState state,
+                                   List<com.itemsmith.compat.TooltipHost.Preference> offered,
+                                   boolean editable) {
+        com.itemsmith.compat.TooltipHost current =
+                com.itemsmith.compat.TooltipHosts.hostFor(state.label());
+
+        int cellW = (rightWidth - (offered.size() - 1) * 2) / offered.size();
+        for (int i = 0; i < offered.size(); i++) {
+            com.itemsmith.compat.TooltipHost.Preference choice = offered.get(i);
+            int bx = rightX + i * (cellW + 2);
+
+            boolean chosen = current.name().equals(choice.name());
+            Component text = Component.translatable(hostKey(choice));
+
+            SmithButton button = chosen
+                    ? SmithButton.accent(bx, hostRowY, cellW, STACK_ROW, text, () -> {})
+                    : SmithButton.neutral(bx, hostRowY, cellW, STACK_ROW, text, () -> {
+                        state.labelOrNew().window(choice);
+                        screen.refreshLayout();
+                    });
+            screen.addTabWidget(button.enabled(editable));
+            screen.addTip(bx, hostRowY, cellW, STACK_ROW, translate(hostTipKey(choice)));
+        }
+    }
+
+    /** Whether this item is handed to a mod whose borders it can name. */
+    private static boolean offersBorders(EditorState state) {
+        return com.itemsmith.compat.TooltipHosts.hostFor(state.label())
+                        == com.itemsmith.compat.TooltipHost.SIMPLY_TOOLTIPS
+                && !com.itemsmith.compat.simplytooltips.SimplyTooltipsBridge
+                        .availableStyles().isEmpty();
+    }
+
+    /** Which of that mod's borders this item asks for, cycled one at a time. */
+    private void layoutBorderStyle(EditorScreen screen, EditorState state, boolean editable) {
         List<String> styles = new ArrayList<>();
         styles.add("");
         styles.addAll(com.itemsmith.compat.simplytooltips.SimplyTooltipsBridge.availableStyles());
-        if (styles.size() == 1) return;
 
         ItemLabel label = state.label();
         String chosen = label == null ? "" : label.hostStyle();
@@ -426,12 +477,12 @@ public final class TooltipTab implements EditorTab {
                 ? Component.translatable("itemsmith.ui.layout.border_default")
                 : Component.literal(chosen.toLowerCase(Locale.ROOT));
 
-        screen.addTabWidget(SmithButton.neutral(rightX, hostRowY, rightWidth, STACK_ROW, text,
+        screen.addTabWidget(SmithButton.neutral(rightX, styleRowY, rightWidth, STACK_ROW, text,
                 () -> {
                     state.labelOrNew().hostStyle(next);
                     screen.refreshLayout();
                 }).enabled(editable));
-        screen.addTip(rightX, hostRowY, rightWidth, STACK_ROW,
+        screen.addTip(rightX, styleRowY, rightWidth, STACK_ROW,
                 translate("itemsmith.ui.layout.border.tip"));
     }
 
@@ -635,22 +686,19 @@ public final class TooltipTab implements EditorTab {
         Theme.section(g, font, translate("itemsmith.ui.layout.add"), rightX, addCaptionY, rightWidth);
         Theme.section(g, font, translate("itemsmith.ui.layout.window"), rightX, windowCaptionY,
                 rightWidth);
-
-        // Said plainly, because it changes what every control above it is worth.
-        com.itemsmith.compat.TooltipHost host = com.itemsmith.compat.TooltipHosts.current();
-        if (host != com.itemsmith.compat.TooltipHost.SIMPLY_TOOLTIPS) {
-            g.drawString(font, translate(hostKey(host)), rightX, hostRowY + 4,
-                    Theme.TEXT_MUTE, true);
-        }
     }
 
     /** What to call whoever is drawing, in the player's own language. */
-    private static String hostKey(com.itemsmith.compat.TooltipHost host) {
-        return switch (host) {
+    private static String hostKey(com.itemsmith.compat.TooltipHost.Preference choice) {
+        return switch (choice) {
             case SIMPLY_TOOLTIPS -> "itemsmith.ui.layout.host.simply";
             case LEGENDARY_TOOLTIPS -> "itemsmith.ui.layout.host.legendary";
-            case ITEMSMITH -> "itemsmith.ui.layout.host.itemsmith";
+            default -> "itemsmith.ui.layout.host.itemsmith";
         };
+    }
+
+    private static String hostTipKey(com.itemsmith.compat.TooltipHost.Preference choice) {
+        return hostKey(choice) + ".tip";
     }
 
     private void drawRow(GuiGraphics g, Font font, PanelLayout.Block block, int y, boolean lifted) {

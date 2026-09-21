@@ -98,6 +98,18 @@ public final class ItemLabel {
      */
     private String hostStyle = "";
 
+    /**
+     * Which mod this item wants drawing its tooltip window.
+     *
+     * <p>A property of the item, not of the client, because it is a design decision and the
+     * designs differ: a preset built as a ruled ledger does not survive being handed to a mod
+     * that draws ornate frames, and an item meant to look like the rest of the pack should be
+     * handed over. {@code AUTO} defers to the server's configured default, which is how an
+     * operator sets the house style without anybody editing every item.</p>
+     */
+    private com.itemsmith.compat.TooltipHost.Preference window =
+            com.itemsmith.compat.TooltipHost.Preference.AUTO;
+
     private boolean showAbilities = true;
     private boolean showOrigin;
     private boolean showEdition = true;
@@ -224,6 +236,15 @@ public final class ItemLabel {
         return layout != null ? layout : PanelPresets.of(theme);
     }
 
+    /** Which mod this item asks to draw its window. Never null. */
+    public com.itemsmith.compat.TooltipHost.Preference window() {
+        return window;
+    }
+
+    public void window(com.itemsmith.compat.TooltipHost.Preference value) {
+        this.window = value == null ? com.itemsmith.compat.TooltipHost.Preference.AUTO : value;
+    }
+
     /** The border asked of the mod drawing the window, or empty for the preset's choice. */
     public String hostStyle() {
         return hostStyle;
@@ -247,6 +268,9 @@ public final class ItemLabel {
         tag.putString("theme", theme.id());
         if (layout != null) tag.put("layout", layout.toTag());
         if (!hostStyle.isEmpty()) tag.putString("host_style", hostStyle);
+        if (window != com.itemsmith.compat.TooltipHost.Preference.AUTO) {
+            tag.putString("window", window.name().toLowerCase(java.util.Locale.ROOT));
+        }
         tag.putBoolean("abilities", showAbilities);
         tag.putBoolean("origin", showOrigin);
         tag.putBoolean("edition", showEdition);
@@ -284,6 +308,16 @@ public final class ItemLabel {
         if (tag.contains("color")) label.color(tag.getInt("color"));
         if (tag.contains("layout")) label.layout(PanelLayout.fromTag(tag.getCompound("layout")));
         if (tag.contains("host_style")) label.hostStyle(tag.getString("host_style"));
+        if (tag.contains("window")) {
+            // An unknown name is read as AUTO rather than refused: an item built on a pack
+            // with a tooltip mod this one has never heard of must still open.
+            try {
+                label.window(com.itemsmith.compat.TooltipHost.Preference.valueOf(
+                        tag.getString("window").toUpperCase(java.util.Locale.ROOT)));
+            } catch (IllegalArgumentException ignored) {
+                label.window(com.itemsmith.compat.TooltipHost.Preference.AUTO);
+            }
+        }
 
         label.occasion(tag.getString("occasion_text"));
         label.frame(tag.getBoolean("frame"));

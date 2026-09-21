@@ -43,6 +43,8 @@ public final class ApotheosisCompat {
     private static final String RARITY_REGISTRY = "dev.shadowsoffire.apotheosis.loot.RarityRegistry";
     private static final String DYNAMIC_REGISTRY = "dev.shadowsoffire.placebo.reload.DynamicRegistry";
     private static final String LOOT_RARITY = "dev.shadowsoffire.apotheosis.loot.LootRarity";
+    private static final String LOOT_CATEGORY = "dev.shadowsoffire.apotheosis.loot.LootCategory";
+    private static final String AFFIX = "dev.shadowsoffire.apotheosis.affix.Affix";
 
     /** Cached, because the editor asks on every keystroke and the answer cannot change. */
     private static Boolean present;
@@ -209,14 +211,101 @@ public final class ApotheosisCompat {
 
     /** Every rarity this pack loaded, sorted, or empty when Apotheosis will not say. */
     public static List<String> rarityIds() {
-        if (rarityIds == null) rarityIds = keysOf(RARITY_REGISTRY);
+        // An empty answer is never cached. These registries are filled from datapacks, so
+        // asking before a world is loaded gives nothing -- and caching that nothing left the
+        // editor permanently blank for the rest of the session.
+        if (rarityIds == null || rarityIds.isEmpty()) rarityIds = keysOf(RARITY_REGISTRY);
         return rarityIds;
     }
 
     /** Every affix this pack loaded, sorted, or empty when Apotheosis will not say. */
     public static List<String> affixIds() {
-        if (affixIds == null) affixIds = keysOf(AFFIX_REGISTRY);
+        if (affixIds == null || affixIds.isEmpty()) affixIds = keysOf(AFFIX_REGISTRY);
         return affixIds;
+    }
+
+    /**
+     * The affixes that would actually do something on this item at this rarity.
+     *
+     * <p>The reason the first version of the editor felt broken: Apotheosis decides per affix
+     * whether it applies, from the item's loot category and its rarity band. An affix put on
+     * an item it does not fit is written, saved, and then silently ignored -- so the staff
+     * member sees the line vanish and has no way to know why. Asking Apotheosis first turns
+     * that into a list that only contains choices that work.</p>
+     *
+     * <p>Falls back to every affix if the question cannot be asked, because a long list is
+     * recoverable and an empty one is not.</p>
+     */
+    public static List<String> affixesFor(ItemStack stack, String rarityId) {
+        List<String> all = affixIds();
+        if (all.isEmpty() || stack == null || stack.isEmpty() || rarityId == null
+                || rarityId.isEmpty()) {
+            return all;
+        }
+
+        Object rarity = rarityValue(rarityId);
+        Object category = Reflect.callStatic(
+                Reflect.method(LOOT_CATEGORY, "forItem", ItemStack.class), stack);
+
+        Class<?> categoryType = Reflect.type(LOOT_CATEGORY);
+        Class<?> rarityType = Reflect.type(LOOT_RARITY);
+        if (rarity == null || category == null || categoryType == null || rarityType == null) {
+            return all;
+        }
+
+        Method canApply = Reflect.method(AFFIX, "canApplyTo",
+                ItemStack.class, categoryType, rarityType);
+        if (canApply == null) return all;
+
+        List<String> fitting = new ArrayList<>();
+        for (String id : all) {
+            Object affix = affixValue(id);
+            if (affix == null) continue;
+            if (Boolean.TRUE.equals(Reflect.call(canApply, affix, stack, category, rarity))) {
+                fitting.add(id);
+            }
+        }
+        // Every affix refused is far likelier to mean the question failed than that the pack
+        // has none for a sword.
+        return fitting.isEmpty() ? all : List.copyOf(fitting);
+    }
+
+    /**
+     * What Apotheosis calls this affix, or its id when it will not say.
+     *
+     * <p>Worth the reflection: the ids read {@code apotheosis:sword/attribute/piercing}, and a
+     * column of twenty of them differing only in the last word is not a list anybody can
+     * choose from.</p>
+     */
+    public static String affixName(String id) {
+        Object affix = affixValue(id);
+        Object name = Reflect.call(Reflect.method(AFFIX, "getName", boolean.class), affix, false);
+
+        if (name instanceof net.minecraft.network.chat.Component text) {
+            String plain = text.getString();
+            if (!plain.isBlank()) return plain;
+        }
+        return id;
+    }
+
+    private static Object affixValue(String id) {
+        return valueIn(AFFIX_REGISTRY, id);
+    }
+
+    private static Object rarityValue(String id) {
+        return valueIn(RARITY_REGISTRY, id);
+    }
+
+    /** One entry of an Apotheosis reload registry, by id. */
+    private static Object valueIn(String registryClass, String id) {
+        if (id == null || id.isEmpty() || !available()) return null;
+
+        ResourceLocation key = ResourceLocation.tryParse(id);
+        if (key == null) return null;
+
+        Object registry = Reflect.staticField(registryClass, "INSTANCE");
+        Method getValue = Reflect.method(DYNAMIC_REGISTRY, "getValue", ResourceLocation.class);
+        return Reflect.call(getValue, registry, key);
     }
 
     /**

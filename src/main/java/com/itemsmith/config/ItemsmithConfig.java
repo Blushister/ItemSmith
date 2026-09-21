@@ -105,12 +105,15 @@ public final class ItemsmithConfig {
                 .define("apotheosis", true);
 
         tooltipHost = builder
-                .comment("Which mod draws the window around an Itemsmith tooltip.",
-                        "AUTO picks the best one installed: Simply Tooltips if present,",
-                        "then Legendary Tooltips, then Itemsmith's own renderer.",
+                .comment("Which mod draws the window around an Itemsmith tooltip, for items",
+                        "that do not choose one themselves. Each item can override this in",
+                        "the editor's Tooltip tab.",
+                        "ITEMSMITH is Itemsmith's own panel and its presets.",
+                        "AUTO hands every such item to whichever tooltip mod is installed:",
+                        "Simply Tooltips if present, then Legendary Tooltips.",
                         "Naming a mod that is not installed falls back to AUTO rather than",
                         "leaving items with no tooltip at all.")
-                .defineEnum("tooltipHost", TooltipHost.Preference.AUTO);
+                .defineEnum("tooltipHost", TooltipHost.Preference.ITEMSMITH);
 
         builder.pop().push("audit");
 

@@ -8,71 +8,79 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 /**
- * Decides once who draws Itemsmith's tooltips, and wires up whoever it is.
+ * Decides who draws each item's tooltip, and wires up whoever it is.
  *
  * <p>This exists because of a bug seen on a production pack: an Itemsmith item's name appeared
  * twice, once in Legendary Tooltips' title bar and once in Itemsmith's own head row, inside two
  * nested frames. Neither mod was wrong. Both had simply been told to restyle the same
  * window.</p>
  *
- * <p>So the window gets one owner. {@link TooltipHost#choose} holds the rule and is testable
- * on its own; everything here is the part that has a game around it -- reading the config,
- * asking the mod list, and registering with whichever mod won.</p>
+ * <p>So a window gets one owner -- but per item, not per client. The first version chose once
+ * at startup and handed every Itemsmith item to whichever tooltip mod was installed, which
+ * silently made the whole preset editor pointless on a pack that has one. The item decides,
+ * the server's config is the default for items that have no opinion, and
+ * {@link TooltipHost#choose} holds the rule and is testable on its own.</p>
  */
 @OnlyIn(Dist.CLIENT)
 public final class TooltipHosts {
 
     private TooltipHosts() {}
 
-    private static TooltipHost current;
+    /** Resolved once per client: which mods are here, and which of them are usable. */
+    private static Boolean simplyReady;
+    private static Boolean legendaryReady;
 
     /**
-     * Who owns the tooltip window.
+     * Who draws this item's window.
      *
-     * <p>Resolved on the first tooltip rather than at client start, because the config file is
-     * read after mod construction and a preference read too early is silently the default.
-     * After that it is a field read, which matters: this is asked for every tooltip of every
-     * item, several times a frame.</p>
+     * <p>Called for every tooltip of every item, several times a frame, so the expensive half
+     * -- asking the mod list and registering with another mod's API -- is done once and cached,
+     * and what happens per item is a field read and an enum comparison.</p>
      */
-    public static TooltipHost current() {
-        if (current != null) return current;
+    public static TooltipHost hostFor(com.itemsmith.visual.ItemLabel label) {
+        TooltipHost.Preference asked = TooltipHost.effective(
+                label == null ? null : label.window(), configured());
 
-        boolean simply = Reflect.modPresent(TooltipHost.SIMPLY_ID);
-        boolean legendary = Reflect.modPresent(TooltipHost.LEGENDARY_ID);
-
-        current = TooltipHost.choose(simply, legendary, preference());
-
-        // Registering here rather than at client start for the same reason: by the first
-        // tooltip every mod has finished loading, and Simply Tooltips' registry exists.
-        if (current == TooltipHost.SIMPLY_TOOLTIPS && !SimplyTooltipsBridge.register()) {
-            // Their API moved. Better our own panel than a tooltip nobody draws.
-            current = TooltipHost.choose(false, legendary, preference());
-        }
-        if (current == TooltipHost.LEGENDARY_TOOLTIPS && !LegendaryTooltipsBridge.available()) {
-            current = TooltipHost.ITEMSMITH;
-        }
-
-        Itemsmith.LOGGER.info("[Itemsmith] Tooltips drawn by: {}.", current);
-        return current;
+        return TooltipHost.choose(simplyReady(), legendaryReady(), asked);
     }
 
-    private static TooltipHost.Preference preference() {
+    /** True when Simply Tooltips is installed and has accepted Itemsmith's provider. */
+    public static boolean simplyReady() {
+        if (simplyReady == null) {
+            // Set first, then computed: registering hands Simply Tooltips a provider, and the
+            // first thing it may do with one is ask it about a stack -- which comes back
+            // through here. Answering "not yet" for that one question is right, and beats
+            // registering twice.
+            simplyReady = false;
+            simplyReady = Reflect.modPresent(TooltipHost.SIMPLY_ID)
+                    && SimplyTooltipsBridge.register();
+        }
+        return simplyReady;
+    }
+
+    /** True when Legendary Tooltips is installed and its colour setters were found. */
+    public static boolean legendaryReady() {
+        if (legendaryReady == null) {
+            legendaryReady = Reflect.modPresent(TooltipHost.LEGENDARY_ID)
+                    && LegendaryTooltipsBridge.available();
+        }
+        return legendaryReady;
+    }
+
+    /** The server's house style, for an item that does not name one. */
+    public static TooltipHost.Preference configured() {
         try {
             return ItemsmithConfig.INSTANCE.tooltipHost.get();
         } catch (Throwable e) {
             // Asked before the config loaded, which is a state this must survive rather than
             // crash the first tooltip of the session over.
-            return TooltipHost.Preference.AUTO;
+            return TooltipHost.Preference.ITEMSMITH;
         }
     }
 
-    /** True when Itemsmith should draw the panel itself. */
-    public static boolean drawOurOwnPanel() {
-        return current().drawsOwnPanel();
-    }
-
-    /** Forgets the decision, so a config change takes effect without a restart. */
+    /** Forgets what was found, so a config change takes effect without a restart. */
     public static void forget() {
-        current = null;
+        simplyReady = null;
+        legendaryReady = null;
     }
 }

@@ -139,8 +139,12 @@ public final class SimplyTooltipsBridge {
             if (!(stackArgument instanceof ItemStack stack)) return false;
 
             ItemLabel label = LabelStorage.read(stack);
-            // Only items the editor actually dressed. Everything else is somebody else's.
-            return label != null && label.speaks() && label.panel().decorated();
+            // Only items the editor dressed, and only those that asked for this mod to draw
+            // them. Claiming the rest is what made the preset editor pointless on a pack that
+            // installs Simply Tooltips.
+            return label != null && label.speaks() && label.panel().decorated()
+                    && com.itemsmith.compat.TooltipHosts.hostFor(label)
+                            == com.itemsmith.compat.TooltipHost.SIMPLY_TOOLTIPS;
         }
 
         @SuppressWarnings("unchecked")

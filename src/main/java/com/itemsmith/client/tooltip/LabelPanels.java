@@ -62,7 +62,7 @@ public final class LabelPanels {
         // Another mod may own this window. Simply Tooltips takes the whole description through
         // its own registry and has already been handed it, so there is nothing to add here and
         // adding it anyway is how the name ends up drawn twice inside two frames.
-        TooltipHost host = TooltipHosts.current();
+        TooltipHost host = TooltipHosts.hostFor(label);
         if (host == TooltipHost.LEGENDARY_TOOLTIPS) {
             // Legendary Tooltips draws only the frame, so the rows are still ours. What it
             // needs is the colour, set now for the tooltip it is about to draw.

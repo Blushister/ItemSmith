@@ -104,18 +104,23 @@ chest, and nothing at all when nothing is revoked.
 Itemsmith has no hard dependency on any of these. Each is found at runtime, and an absent one
 is a feature that quietly does not appear rather than a crash.
 
-**Tooltip mods.** A tooltip window has exactly one owner, chosen once per client. Simply
-Tooltips is handed the whole description of the panel through its own provider API and draws
-every part of it, so an Itemsmith item gets that mod's borders and animation while keeping its
-own colours, tags and text; the editor then offers its border list. Legendary Tooltips keeps
-its frame and is given the item's colours for it, while Itemsmith still builds the rows
-inside. With neither installed, Itemsmith draws its own panel as before. This is what stops an
-item's name being drawn twice inside two nested frames on a pack that runs several of them.
+**Tooltip mods.** A tooltip window has exactly one owner, chosen **per item** in the Tooltip
+tab. Itemsmith draws its own panel and its presets by default. Simply Tooltips can instead be
+handed the whole description through its provider API and draw every part of it, so the item
+gets that mod's borders and animation while keeping its own colours, tags and text, and the
+editor offers its border list. Legendary Tooltips keeps its frame and is given the item's
+colours for it, while Itemsmith still builds the rows inside. Only the mods actually installed
+are offered; `tooltipHost` in the config is the default for items that do not choose. This is
+what stops an item's name being drawn twice inside two nested frames on a pack that runs
+several of them.
 
 **Apotheosis.** The editor can set an item's rarity band, its socket count and its affixes,
 each charged to `itemsmith.apotheosis` and bounded by the same server-side validator as
-everything else. Read and written through Apotheosis' own data components and codecs rather
-than its internals, so it survives that mod updating.
+everything else. The rarity comes first and gates the rest, because Apotheosis ignores affixes
+on an item without one, and the affixes offered are the ones it says apply to that item at
+that band -- so nothing can be set that will be silently thrown away. Read and written through
+Apotheosis' own data components and codecs rather than its internals, so it survives that mod
+updating.
 
 **LuckPerms.** Used for permissions when present; otherwise every node falls back to the
 configured op level.

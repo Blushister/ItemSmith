@@ -41,9 +41,9 @@ public final class LabelFrame {
         // A theme that draws a panel brings the window it was designed for. Leaving that to a
         // separate toggle meant the ornaments landed in Minecraft's purple box, which read as
         // vanilla with decorations rather than as something else.
-        // When another mod owns the window it paints its own background and border, and a
-        // second opinion on those colours is a frame drawn over a frame.
-        if (!com.itemsmith.compat.TooltipHosts.drawOurOwnPanel()) return;
+        // When another mod owns this item's window it paints its own background and border,
+        // and a second opinion on those colours is a frame drawn over a frame.
+        if (!com.itemsmith.compat.TooltipHosts.hostFor(label).drawsOwnPanel()) return;
 
         com.itemsmith.visual.PanelLayout layout = label.panel();
         if (layout.decorated()) {

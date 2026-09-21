@@ -32,6 +32,20 @@ public enum TooltipHost {
     public static final String LEGENDARY_ID = "legendarytooltips";
 
     /**
+     * What an item actually asks for, given what it says and what the server prefers.
+     *
+     * <p>Two levels, because the two answer different questions. The item's choice is a design
+     * decision made by whoever built it; the server's is a house style for everything that has
+     * no opinion. An item saying {@code AUTO} is an item that was never asked, so the house
+     * style applies -- and a house style of {@code AUTO} in turn means whichever tooltip mod
+     * happens to be installed.</p>
+     */
+    public static Preference effective(Preference item, Preference configured) {
+        if (item != null && item != Preference.AUTO) return item;
+        return configured == null ? Preference.ITEMSMITH : configured;
+    }
+
+    /**
      * Picks the owner.
      *
      * <p>Kept as a function of its inputs rather than reading the mod list itself, so the rule
