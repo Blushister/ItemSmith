@@ -1,5 +1,6 @@
 package com.itemsmith.mixin;
 
+import com.itemsmith.Itemsmith;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -30,7 +31,12 @@ public final class ItemsmithMixinPlugin implements IMixinConfigPlugin {
             "net.sweenus.simplytooltips.client.render.TooltipRenderer");
 
     @Override
-    public void onLoad(String mixinPackage) {}
+    public void onLoad(String mixinPackage) {
+        // Said out loud, because the alternative is what happened twice: a mixin that never
+        // applied looks exactly like a mixin that applied and did nothing, and there is no
+        // way to tell the two apart from in front of a tooltip.
+        Itemsmith.LOGGER.info("[Itemsmith] Mixin config loaded for {}.", mixinPackage);
+    }
 
     @Override
     public String getRefMapperConfig() {
@@ -44,12 +50,19 @@ public final class ItemsmithMixinPlugin implements IMixinConfigPlugin {
         String guard = GUARDS.get(mixinClassName);
         if (guard == null) return true;
 
+        boolean present;
         try {
             Class.forName(guard, false, ItemsmithMixinPlugin.class.getClassLoader());
-            return true;
+            present = true;
         } catch (Throwable e) {
-            return false;
+            present = false;
         }
+
+        Itemsmith.LOGGER.info("[Itemsmith] {} {}: {} is {}.",
+                present ? "Applying" : "Skipping",
+                mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1),
+                guard, present ? "present" : "absent");
+        return present;
     }
 
     @Override

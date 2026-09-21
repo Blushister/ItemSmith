@@ -372,6 +372,19 @@ public final class EditorScreen extends Screen {
      * is in it.</p>
      */
     private void drawTip(GuiGraphics g, Tip tip, int mouseX, int mouseY) {
+        // Lifted clear of everything else first. A tip is drawn last but at the same depth as
+        // the rows underneath it, and at the same depth the text drawn earlier wins the pixel
+        // -- so a long tip came out with the list showing straight through it. Vanilla lifts
+        // its own tooltips by 400 for exactly this reason.
+        g.pose().pushPose();
+        g.pose().translate(0.0F, 0.0F, 400.0F);
+
+        drawTipAt(g, tip, mouseX, mouseY);
+
+        g.pose().popPose();
+    }
+
+    private void drawTipAt(GuiGraphics g, Tip tip, int mouseX, int mouseY) {
         int limit = Math.min(TIP_MAX_W, guiWidth - 24);
 
         List<net.minecraft.util.FormattedCharSequence> wrapped = new ArrayList<>();
