@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "com.itemsmith.mixin",
+  "plugin": "com.itemsmith.mixin.ItemsmithMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "client": [
+    "LegendaryFrameMixin"
+  ]
+}

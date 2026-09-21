@@ -11,6 +11,11 @@ displayName = "${mod_name}"
 authors = "${mod_authors}"
 description = '''${mod_description}'''
 
+# One mixin, applied only when Legendary Tooltips is installed, so that an item drawn by
+# Itemsmith's own panel is not also framed by that mod. The plugin skips it otherwise.
+[[mixins]]
+    config = "itemsmith.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId = "neoforge"
     type = "required"
