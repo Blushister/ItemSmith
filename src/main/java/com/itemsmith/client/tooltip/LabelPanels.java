@@ -50,7 +50,10 @@ public final class LabelPanels {
     }
 
     private static void onGather(RenderTooltipEvent.GatherComponents event) {
-        if (!ItemsmithConfig.INSTANCE.tooltipsEnabled.get()) return;
+        if (!ItemsmithConfig.INSTANCE.tooltipsEnabled.get()) {
+            LegendaryTooltipsBridge.owns(null);
+            return;
+        }
 
         ItemStack stack = event.getItemStack();
         ItemLabel label = LabelStorage.read(stack);
@@ -60,7 +63,10 @@ public final class LabelPanels {
         }
 
         PanelLayout layout = label.panel();
-        if (!layout.decorated()) return;
+        if (!layout.decorated()) {
+            LegendaryTooltipsBridge.owns(null);
+            return;
+        }
 
         // Another mod may own this window. Simply Tooltips takes the whole description through
         // its own registry and has already been handed it, so there is nothing to add here and

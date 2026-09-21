@@ -46,8 +46,25 @@ public final class LegendaryTooltipsBridge {
      */
     private static boolean suppressFrame;
 
+    /**
+     * The label of the tooltip currently being drawn, or null when it is not an Itemsmith one.
+     *
+     * <p>Held here because a mixin handler cannot always be given the item. Mixin matches an
+     * injector against the target method's whole descriptor, and two of the methods worth
+     * reaching take a parameter of a type Itemsmith does not compile against -- so those
+     * handlers take no arguments at all and read this instead. Set while the tooltip's
+     * contents are gathered, read a few milliseconds later while it is drawn, both on the
+     * render thread, for the same tooltip.</p>
+     */
+    private static ItemLabel current;
+
     public static boolean frameSuppressed() {
         return suppressFrame;
+    }
+
+    /** The item whose tooltip is being drawn, or null. */
+    public static ItemLabel current() {
+        return current;
     }
 
     /**
@@ -57,9 +74,9 @@ public final class LegendaryTooltipsBridge {
      * that the answer is never left over from the last item that did.</p>
      */
     public static void owns(ItemLabel label) {
-        suppressFrame = label != null
-                && label.panel().decorated()
-                && TooltipHosts.hostFor(label) != TooltipHost.LEGENDARY_TOOLTIPS;
+        current = label != null && label.panel().decorated() ? label : null;
+        suppressFrame = current != null
+                && TooltipHosts.hostFor(current) != TooltipHost.LEGENDARY_TOOLTIPS;
     }
 
     /**

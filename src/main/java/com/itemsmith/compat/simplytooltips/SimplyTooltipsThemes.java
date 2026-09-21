@@ -38,11 +38,21 @@ public final class SimplyTooltipsThemes {
     /**
      * The same theme definition, wearing this item's colours and border.
      *
+     * <p>Which item this is comes from the tooltip that was just gathered rather than from a
+     * parameter, because the method being intercepted takes an argument of a type Itemsmith
+     * does not compile against and a mixin handler must match the descriptor exactly.</p>
+     *
      * @param definition what Simply Tooltips resolved on its own; may be null
      * @return a replacement, or null to leave their answer alone
      */
-    public static Object restyle(Object definition, ItemLabel label) {
+    public static Object restyle(Object definition) {
+        ItemLabel label = com.itemsmith.compat.legendarytooltips.LegendaryTooltipsBridge.current();
         if (definition == null || label == null) return null;
+
+        if (com.itemsmith.compat.TooltipHosts.hostFor(label)
+                != com.itemsmith.compat.TooltipHost.SIMPLY_TOOLTIPS) {
+            return null;
+        }
 
         Class<?> type = Reflect.type(DEFINITION);
         if (type == null || !type.isInstance(definition)) return null;
