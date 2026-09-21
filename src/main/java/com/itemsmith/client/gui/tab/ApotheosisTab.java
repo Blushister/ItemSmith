@@ -10,6 +10,7 @@ import com.itemsmith.client.gui.widget.SmithEditBox;
 import com.itemsmith.client.state.EditorState;
 import com.itemsmith.compat.apotheosis.ApotheosisCompat;
 import com.itemsmith.compat.apotheosis.ApotheosisGear;
+import com.itemsmith.compat.apotheosis.ApotheosisInfo;
 import com.itemsmith.permission.PermissionNodes;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -352,7 +353,8 @@ public final class ApotheosisTab implements EditorTab {
             remove.enabled(editable);
             screen.addTabWidget(remove);
 
-            screen.addTip(leftX, rowY, nameW, FIELD_H, socketed.gem());
+            screen.addTip(leftX, rowY, nameW, FIELD_H,
+                    ApotheosisInfo.gem(socketed.gem(), socketed.purity()));
         }
     }
 
@@ -392,7 +394,8 @@ public final class ApotheosisTab implements EditorTab {
                     });
             add.enabled(editable);
             screen.addTabWidget(add);
-            screen.addTip(leftX, by, leftWidth, FIELD_H, id);
+            screen.addTip(leftX, by, leftWidth, FIELD_H,
+                    ApotheosisInfo.gem(id, ApotheosisGear.DEFAULT_PURITY));
         }
     }
 
@@ -457,7 +460,8 @@ public final class ApotheosisTab implements EditorTab {
             remove.enabled(editable);
             screen.addTabWidget(remove);
 
-            screen.addTip(rightX, rowY, nameW, FIELD_H, id);
+            screen.addTip(rightX, rowY, nameW, FIELD_H,
+                    ApotheosisInfo.affix(id, level, state.gear().rarity(), state.original()));
         }
 
         affixSearchY = chosenTop + Math.max(1, ids.size()) * ROW_H + GAP;
@@ -493,7 +497,8 @@ public final class ApotheosisTab implements EditorTab {
                     });
             add.enabled(editable && !full);
             screen.addTabWidget(add);
-            screen.addTip(rightX, by, rightWidth, FIELD_H, id);
+            screen.addTip(rightX, by, rightWidth, FIELD_H,
+                    ApotheosisInfo.affix(id, 1.0F, state.gear().rarity(), state.original()));
         }
     }
 

@@ -107,21 +107,21 @@ public final class LabelPanels {
     /**
      * Takes the game's own name line out, wherever another mod has pushed it to.
      *
+     * <p>Every copy near the top, not just the first. A tooltip carrying the item's name twice
+     * before Itemsmith has drawn anything is already wrong, and removing one of the two leaves
+     * exactly the duplicate this exists to prevent -- which is what it did.</p>
+     *
      * <p>Only the first few entries are searched. Lore can repeat a name, and a tooltip that
      * loses a line of the item's story because it happened to match the title is a worse
-     * failure than the duplicate this is here to prevent.</p>
+     * failure than the one being fixed.</p>
      */
     private static void removeName(List<Either<FormattedText, TooltipComponent>> elements,
                                    Component name) {
         String plain = name.getString();
-        int reach = Math.min(elements.size(), NAME_SEARCH_DEPTH);
 
-        for (int i = 0; i < reach; i++) {
+        for (int i = Math.min(elements.size(), NAME_SEARCH_DEPTH) - 1; i >= 0; i--) {
             FormattedText text = elements.get(i).left().orElse(null);
-            if (text != null && plain.equals(text.getString())) {
-                elements.remove(i);
-                return;
-            }
+            if (text != null && plain.equals(text.getString())) elements.remove(i);
         }
     }
 

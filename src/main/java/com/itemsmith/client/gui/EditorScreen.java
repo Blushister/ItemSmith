@@ -143,10 +143,23 @@ public final class EditorScreen extends Screen {
      */
     public void addTip(int x, int y, int width, int height, String text) {
         if (text == null || text.isEmpty()) return;
-        tips.add(new Tip(x, y, width, height, text));
+        tips.add(new Tip(x, y, width, height, List.of(text)));
     }
 
-    private record Tip(int x, int y, int width, int height, String text) {
+    /**
+     * Attaches several lines to a rectangle.
+     *
+     * <p>For the explanations that are a list rather than a sentence -- what a gem does to
+     * each kind of item, say. Given as lines rather than one string with breaks in it because
+     * the source of them is usually already a list, and re-splitting text is how a line that
+     * happens to contain a break ends up in two places.</p>
+     */
+    public void addTip(int x, int y, int width, int height, List<String> lines) {
+        if (lines == null || lines.isEmpty()) return;
+        tips.add(new Tip(x, y, width, height, List.copyOf(lines)));
+    }
+
+    private record Tip(int x, int y, int width, int height, List<String> lines) {
         boolean hit(int mx, int my) {
             return mx >= x && mx < x + width && my >= y && my < y + height;
         }
@@ -341,16 +354,52 @@ public final class EditorScreen extends Screen {
         for (Tip tip : tips) {
             if (!tip.hit(mouseX, mouseY)) continue;
 
-            int width = Math.min(font.width(tip.text()) + 8, guiWidth - 16);
-            // Flipped to the left near the right edge, and drawn above the pointer near the
-            // bottom, so a tip never falls outside the window that owns it.
-            int x = mouseX + 10 + width > gx + guiWidth ? mouseX - width - 6 : mouseX + 10;
-            int y = mouseY + 16 > contentBottom ? mouseY - 16 : mouseY + 6;
-
-            g.fill(x, y, x + width, y + 13, Theme.BG_0);
-            Theme.outline(g, x, y, width, 13, Theme.ACCENT_LO);
-            g.drawString(font, tip.text(), x + 4, y + 3, Theme.TEXT, true);
+            drawTip(g, tip, mouseX, mouseY);
             return;
+        }
+    }
+
+    /** Space a tip may take before its text is wrapped into the next line. */
+    private static final int TIP_MAX_W = 200;
+    private static final int TIP_LINE_H = 10;
+
+    /**
+     * Draws one tip, wrapped.
+     *
+     * <p>It used to size its box to the text and then clamp that box to the window, while
+     * drawing the text whole -- so any tip longer than the editor ran out past its own border
+     * and over whatever was behind it. Wrapping first means the box is always the size of what
+     * is in it.</p>
+     */
+    private void drawTip(GuiGraphics g, Tip tip, int mouseX, int mouseY) {
+        int limit = Math.min(TIP_MAX_W, guiWidth - 24);
+
+        List<net.minecraft.util.FormattedCharSequence> wrapped = new ArrayList<>();
+        for (String line : tip.lines()) {
+            wrapped.addAll(font.split(net.minecraft.network.chat.Component.literal(line), limit));
+        }
+        if (wrapped.isEmpty()) return;
+
+        int width = 0;
+        for (net.minecraft.util.FormattedCharSequence line : wrapped) {
+            width = Math.max(width, font.width(line));
+        }
+        width += 8;
+
+        int height = wrapped.size() * TIP_LINE_H + 5;
+
+        // Flipped to the left near the right edge, and lifted clear of the pointer near the
+        // bottom, so a tip never falls outside the window that owns it.
+        int x = mouseX + 10 + width > gx + guiWidth ? mouseX - width - 6 : mouseX + 10;
+        int y = mouseY + 6 + height > gy + guiHeight ? mouseY - height - 4 : mouseY + 6;
+
+        g.fill(x, y, x + width, y + height, Theme.BG_0);
+        Theme.outline(g, x, y, width, height, Theme.ACCENT_LO);
+
+        for (int i = 0; i < wrapped.size(); i++) {
+            // The first line is the point; the rest is detail, and reads better held back.
+            int colour = i == 0 ? Theme.TEXT : Theme.TEXT_DIM;
+            g.drawString(font, wrapped.get(i), x + 4, y + 3 + i * TIP_LINE_H, colour, true);
         }
     }
 
