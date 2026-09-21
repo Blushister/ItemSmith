@@ -1,5 +1,6 @@
 package com.itemsmith.config;
 
+import com.itemsmith.compat.TooltipHost;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -33,6 +34,8 @@ public final class ItemsmithConfig {
     public final ModConfigSpec.BooleanValue aurasEnabled;
     public final ModConfigSpec.BooleanValue tooltipsEnabled;
     public final ModConfigSpec.BooleanValue auraSoundsEnabled;
+    public final ModConfigSpec.BooleanValue apotheosisEnabled;
+    public final ModConfigSpec.EnumValue<TooltipHost.Preference> tooltipHost;
 
     private ItemsmithConfig(ModConfigSpec.Builder builder) {
         builder.comment("Itemsmith -- server-side guard rails.").push("permissions");
@@ -93,6 +96,21 @@ public final class ItemsmithConfig {
         auraSoundsEnabled = builder
                 .comment("Whether aura sound layers play. Client-side; costs the server nothing.")
                 .define("auraSounds", true);
+
+        apotheosisEnabled = builder
+                .comment("Whether the editor may set Apotheosis rarity, sockets and affixes.",
+                        "Has no effect unless Apotheosis is installed. Off hides the tab",
+                        "outright, which is the honest answer on a server that has balanced",
+                        "its loot around Apotheosis generating those numbers itself.")
+                .define("apotheosis", true);
+
+        tooltipHost = builder
+                .comment("Which mod draws the window around an Itemsmith tooltip.",
+                        "AUTO picks the best one installed: Simply Tooltips if present,",
+                        "then Legendary Tooltips, then Itemsmith's own renderer.",
+                        "Naming a mod that is not installed falls back to AUTO rather than",
+                        "leaving items with no tooltip at all.")
+                .defineEnum("tooltipHost", TooltipHost.Preference.AUTO);
 
         builder.pop().push("audit");
 

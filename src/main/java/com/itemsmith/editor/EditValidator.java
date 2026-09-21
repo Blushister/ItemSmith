@@ -38,6 +38,7 @@ public final class EditValidator {
     public static final String KEY_DURABILITY_CAP = "itemsmith.reject.durability_cap";
     public static final String KEY_SLOT_CHANGED = "itemsmith.reject.slot_changed";
     public static final String KEY_SESSION_EXPIRED = "itemsmith.reject.session_expired";
+    public static final String KEY_APOTHEOSIS = "itemsmith.reject.apotheosis";
 
     /** Numeric ceilings, read from config and passed in so this class stays testable. */
     public record Limits(double maxAttributeAmount, int maxEnchantmentLevel, int maxDurability) {}
@@ -217,6 +218,14 @@ public final class EditValidator {
         ValidationResult stored = validateEnchantments(
                 edited.get(DataComponents.STORED_ENCHANTMENTS), limits);
         if (!stored.ok()) return stored;
+
+        // Apotheosis carries its own ceilings, and they are not vanilla's: an affix is an
+        // attribute modifier the attribute cap above never sees, because it is computed from a
+        // level rather than written on the item.
+        String apotheosis = com.itemsmith.compat.apotheosis.ApotheosisCompat.read(edited).problem();
+        if (apotheosis != null) {
+            return ValidationResult.rejected(KEY_APOTHEOSIS, apotheosis);
+        }
 
         Integer maxDamage = edited.get(DataComponents.MAX_DAMAGE);
         if (maxDamage != null && maxDamage > limits.maxDurability()) {

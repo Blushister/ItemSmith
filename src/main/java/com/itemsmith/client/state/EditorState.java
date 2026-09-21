@@ -74,6 +74,16 @@ public final class EditorState {
     private com.itemsmith.visual.Aura aura;
     private com.itemsmith.visual.ItemLabel label;
     private com.itemsmith.visual.ItemSkin skin;
+    /**
+     * What Apotheosis says about the item, when Apotheosis is installed.
+     *
+     * <p>Read from the stack at open time and written back whole. It is never null, so every
+     * tab can ask without checking; on a server without Apotheosis it is simply empty and
+     * writing it back does nothing.</p>
+     */
+    private com.itemsmith.compat.apotheosis.ApotheosisGear gear =
+            com.itemsmith.compat.apotheosis.ApotheosisGear.NONE;
+
     private boolean soulbound;
     private int expireHours;
     private boolean ownerLock;
@@ -200,6 +210,8 @@ public final class EditorState {
         this.label = com.itemsmith.visual.LabelStorage.read(original);
         this.skin = com.itemsmith.visual.SkinStorage.read(original);
 
+        this.gear = com.itemsmith.compat.apotheosis.ApotheosisCompat.read(original);
+
         this.soulbound = com.itemsmith.rule.ItemRules.soulbound(original);
         this.expireHours = com.itemsmith.rule.ItemRules.expireHours(original);
         this.ownerLock = com.itemsmith.rule.ItemRules.ownerLock(original);
@@ -207,6 +219,15 @@ public final class EditorState {
         net.minecraft.world.item.component.CustomData customData =
                 original.get(DataComponents.CUSTOM_DATA);
         this.customDataSnbt = customData == null ? "{}" : customData.copyTag().toString();
+    }
+
+    /** What Apotheosis will be told about this item. Never null. */
+    public com.itemsmith.compat.apotheosis.ApotheosisGear gear() {
+        return gear;
+    }
+
+    public void gear(com.itemsmith.compat.apotheosis.ApotheosisGear value) {
+        this.gear = value == null ? com.itemsmith.compat.apotheosis.ApotheosisGear.NONE : value;
     }
 
     // -- identity ------------------------------------------------------------
@@ -531,6 +552,10 @@ public final class EditorState {
     /** Rebuilds the stack from the original plus every edit made in the screen. */
     public ItemStack toStack() {
         ItemStack stack = original.copy();
+
+        // Written first so that everything below -- the name, the lore -- lands on top of what
+        // Apotheosis stamps, rather than being overwritten by it.
+        com.itemsmith.compat.apotheosis.ApotheosisCompat.apply(stack, gear);
 
         applyOrRemove(stack, DataComponents.CUSTOM_NAME,
                 nameText.isEmpty() ? null : colour(nameText, nameStops));

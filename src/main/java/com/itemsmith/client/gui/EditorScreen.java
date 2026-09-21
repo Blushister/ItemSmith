@@ -1,5 +1,6 @@
 package com.itemsmith.client.gui;
 
+import com.itemsmith.client.gui.tab.ApotheosisTab;
 import com.itemsmith.client.gui.tab.AppearanceTab;
 import com.itemsmith.client.gui.tab.AbilityTab;
 import com.itemsmith.client.gui.tab.AuraTab;
@@ -50,10 +51,7 @@ public final class EditorScreen extends Screen {
     private static final int SCROLL_STEP = 12;
 
     private final EditorState state;
-    private final List<EditorTab> tabs = List.of(
-            new AppearanceTab(), new StatsTab(), new ComponentsTab(),
-            new AbilityTab(), new AuraTab(), new TooltipTab(),
-            new RawNbtTab());
+    private final List<EditorTab> tabs = buildTabs();
     private final List<AbstractWidget> tabWidgets = new ArrayList<>();
     private final List<AbstractWidget> chromeWidgets = new ArrayList<>();
     private final List<TabHit> tabHits = new ArrayList<>();
@@ -81,6 +79,25 @@ public final class EditorScreen extends Screen {
         boolean hit(double mx, double my) {
             return mx >= x && mx < x + width && my >= y && my < y + height;
         }
+    }
+
+    /**
+     * The tab strip for this server.
+     *
+     * <p>Built rather than declared because one of the tabs only exists when another mod
+     * does. A tab that is present but inert is worse than an absent one: it invites a staff
+     * member to set a rarity that will never be written.</p>
+     */
+    private static List<EditorTab> buildTabs() {
+        List<EditorTab> built = new ArrayList<>(List.of(
+                new AppearanceTab(), new StatsTab(), new ComponentsTab(),
+                new AbilityTab(), new AuraTab(), new TooltipTab()));
+
+        if (ApotheosisTab.applies()) built.add(new ApotheosisTab());
+
+        // Last, always: it is the widest privilege and the least often wanted.
+        built.add(new RawNbtTab());
+        return List.copyOf(built);
     }
 
     public EditorScreen(EditorState state) {

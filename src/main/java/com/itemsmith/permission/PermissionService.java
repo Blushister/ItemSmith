@@ -26,6 +26,7 @@ public final class PermissionService {
             PermissionNodes.ABILITIES,
             PermissionNodes.VISUALS,
             PermissionNodes.LIBRARY,
+            PermissionNodes.APOTHEOSIS,
             PermissionNodes.NBT);
 
     public static boolean has(ServerPlayer player, String node) {

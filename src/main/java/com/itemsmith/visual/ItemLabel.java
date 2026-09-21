@@ -88,6 +88,16 @@ public final class ItemLabel {
      */
     private PanelLayout layout;
 
+    /**
+     * The border this item asks for from whichever tooltip mod draws the window, or null.
+     *
+     * <p>Held as a plain string because the vocabulary belongs to that mod: Simply Tooltips
+     * ships seventeen named borders and can ship more tomorrow. A key nobody recognises is
+     * simply ignored, which is what keeps an item shared between two servers from breaking on
+     * the one that has a different pack.</p>
+     */
+    private String hostStyle = "";
+
     private boolean showAbilities = true;
     private boolean showOrigin;
     private boolean showEdition = true;
@@ -214,6 +224,15 @@ public final class ItemLabel {
         return layout != null ? layout : PanelPresets.of(theme);
     }
 
+    /** The border asked of the mod drawing the window, or empty for the preset's choice. */
+    public String hostStyle() {
+        return hostStyle;
+    }
+
+    public void hostStyle(String value) {
+        this.hostStyle = value == null ? "" : value;
+    }
+
     /** The hand-arranged layout, or null when the preset is in use. */
     public PanelLayout layout() {
         return layout;
@@ -227,6 +246,7 @@ public final class ItemLabel {
         CompoundTag tag = new CompoundTag();
         tag.putString("theme", theme.id());
         if (layout != null) tag.put("layout", layout.toTag());
+        if (!hostStyle.isEmpty()) tag.putString("host_style", hostStyle);
         tag.putBoolean("abilities", showAbilities);
         tag.putBoolean("origin", showOrigin);
         tag.putBoolean("edition", showEdition);
@@ -263,6 +283,7 @@ public final class ItemLabel {
 
         if (tag.contains("color")) label.color(tag.getInt("color"));
         if (tag.contains("layout")) label.layout(PanelLayout.fromTag(tag.getCompound("layout")));
+        if (tag.contains("host_style")) label.hostStyle(tag.getString("host_style"));
 
         label.occasion(tag.getString("occasion_text"));
         label.frame(tag.getBoolean("frame"));

@@ -1,5 +1,6 @@
 package com.itemsmith.editor;
 
+import com.itemsmith.compat.apotheosis.ApotheosisCompat;
 import com.itemsmith.permission.PermissionNodes;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
@@ -7,7 +8,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Maps each data component to the permission node that governs it.
@@ -21,6 +24,16 @@ public final class ComponentPolicy {
     private ComponentPolicy() {}
 
     private static final Map<DataComponentType<?>, String> NODES = new HashMap<>();
+
+    /**
+     * Apotheosis' components, found once the game's registries are filled.
+     *
+     * <p>Not in the table above because that table is built when this class is first touched,
+     * and another mod's components do not exist yet at that moment. Resolved on the first
+     * question instead, which is always long after registration and always on the server
+     * thread that is about to answer it.</p>
+     */
+    private static Set<DataComponentType<?>> apotheosis;
 
     static {
         // Cosmetic: changes what the item looks like, never what it does.
@@ -72,7 +85,18 @@ public final class ComponentPolicy {
 
     /** The node a player must hold to change {@code type}. Never null. */
     public static String nodeFor(DataComponentType<?> type) {
-        return NODES.getOrDefault(type, PermissionNodes.NBT);
+        String node = NODES.get(type);
+        if (node != null) return node;
+
+        if (apotheosis == null) apotheosis = new HashSet<>(ApotheosisCompat.editedComponents());
+        if (apotheosis.contains(type)) return PermissionNodes.APOTHEOSIS;
+
+        return PermissionNodes.NBT;
+    }
+
+    /** Forgets the resolved Apotheosis components, for tests and for a registry reload. */
+    public static void forgetApotheosis() {
+        apotheosis = null;
     }
 
     /** Registry id of a component, for error messages and audit lines. */

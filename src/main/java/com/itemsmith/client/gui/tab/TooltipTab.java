@@ -78,6 +78,7 @@ public final class TooltipTab implements EditorTab {
     private int rowCount;
     private int addCaptionY;
     private int windowCaptionY;
+    private int hostRowY;
     private int resetY;
     private int previewCaptionY;
 
@@ -112,6 +113,7 @@ public final class TooltipTab implements EditorTab {
         int right = CAPTION_H + rows * (STACK_ROW + 2) + GAP
                 + CAPTION_H + 2 * (STACK_ROW + GAP) + GAP
                 + CAPTION_H + STACK_ROW + GAP
+                + STACK_ROW + GAP
                 + STACK_ROW;
 
         return Math.max(left, right) + GAP + CAPTION_H + PREVIEW_H;
@@ -381,7 +383,10 @@ public final class TooltipTab implements EditorTab {
         screen.addTip(rightX, windowY, 2 * third + 2, STACK_ROW,
                 translate("itemsmith.ui.layout.width"));
 
-        resetY = windowY + STACK_ROW + GAP;
+        hostRowY = windowY + STACK_ROW + GAP;
+        layoutHost(screen, state, editable);
+
+        resetY = hostRowY + STACK_ROW + GAP;
         boolean custom = state.label() != null && state.label().layout() != null;
 
         screen.addTabWidget(SmithButton.neutral(rightX, resetY, rightWidth, STACK_ROW,
@@ -389,6 +394,45 @@ public final class TooltipTab implements EditorTab {
                     if (state.label() != null) state.label().layout(null);
                     screen.refreshLayout();
                 }).enabled(editable && custom));
+    }
+
+    /**
+     * Who draws the window, and what to ask them for.
+     *
+     * <p>The mod that owns the tooltip is a property of the pack, not of the item, so it is
+     * stated rather than offered: a staff member who cannot see that Simply Tooltips is in
+     * charge cannot understand why the panel rows stopped mattering. What is offered is the
+     * one thing the item can still ask for -- which of that mod's borders it wants -- and only
+     * when that mod is the one drawing.</p>
+     */
+    private void layoutHost(EditorScreen screen, EditorState state, boolean editable) {
+        if (com.itemsmith.compat.TooltipHosts.current()
+                != com.itemsmith.compat.TooltipHost.SIMPLY_TOOLTIPS) {
+            return;
+        }
+
+        List<String> styles = new ArrayList<>();
+        styles.add("");
+        styles.addAll(com.itemsmith.compat.simplytooltips.SimplyTooltipsBridge.availableStyles());
+        if (styles.size() == 1) return;
+
+        ItemLabel label = state.label();
+        String chosen = label == null ? "" : label.hostStyle();
+
+        int at = Math.max(0, styles.indexOf(chosen));
+        String next = styles.get((at + 1) % styles.size());
+
+        Component text = chosen.isEmpty()
+                ? Component.translatable("itemsmith.ui.layout.border_default")
+                : Component.literal(chosen.toLowerCase(Locale.ROOT));
+
+        screen.addTabWidget(SmithButton.neutral(rightX, hostRowY, rightWidth, STACK_ROW, text,
+                () -> {
+                    state.labelOrNew().hostStyle(next);
+                    screen.refreshLayout();
+                }).enabled(editable));
+        screen.addTip(rightX, hostRowY, rightWidth, STACK_ROW,
+                translate("itemsmith.ui.layout.border.tip"));
     }
 
     private void toggle(EditorScreen screen, int x, int y, boolean editable,
@@ -591,6 +635,22 @@ public final class TooltipTab implements EditorTab {
         Theme.section(g, font, translate("itemsmith.ui.layout.add"), rightX, addCaptionY, rightWidth);
         Theme.section(g, font, translate("itemsmith.ui.layout.window"), rightX, windowCaptionY,
                 rightWidth);
+
+        // Said plainly, because it changes what every control above it is worth.
+        com.itemsmith.compat.TooltipHost host = com.itemsmith.compat.TooltipHosts.current();
+        if (host != com.itemsmith.compat.TooltipHost.SIMPLY_TOOLTIPS) {
+            g.drawString(font, translate(hostKey(host)), rightX, hostRowY + 4,
+                    Theme.TEXT_MUTE, true);
+        }
+    }
+
+    /** What to call whoever is drawing, in the player's own language. */
+    private static String hostKey(com.itemsmith.compat.TooltipHost host) {
+        return switch (host) {
+            case SIMPLY_TOOLTIPS -> "itemsmith.ui.layout.host.simply";
+            case LEGENDARY_TOOLTIPS -> "itemsmith.ui.layout.host.legendary";
+            case ITEMSMITH -> "itemsmith.ui.layout.host.itemsmith";
+        };
     }
 
     private void drawRow(GuiGraphics g, Font font, PanelLayout.Block block, int y, boolean lifted) {

@@ -1,5 +1,8 @@
 package com.itemsmith.client.tooltip;
 
+import com.itemsmith.compat.TooltipHost;
+import com.itemsmith.compat.TooltipHosts;
+import com.itemsmith.compat.legendarytooltips.LegendaryTooltipsBridge;
 import com.itemsmith.config.ItemsmithConfig;
 import com.itemsmith.visual.ItemLabel;
 import com.itemsmith.visual.PanelLayout;
@@ -56,6 +59,17 @@ public final class LabelPanels {
         PanelLayout layout = label.panel();
         if (!layout.decorated()) return;
 
+        // Another mod may own this window. Simply Tooltips takes the whole description through
+        // its own registry and has already been handed it, so there is nothing to add here and
+        // adding it anyway is how the name ends up drawn twice inside two frames.
+        TooltipHost host = TooltipHosts.current();
+        if (host == TooltipHost.LEGENDARY_TOOLTIPS) {
+            // Legendary Tooltips draws only the frame, so the rows are still ours. What it
+            // needs is the colour, set now for the tooltip it is about to draw.
+            LegendaryTooltipsBridge.tint(label);
+        }
+        if (!host.buildsRows()) return;
+
         // The one line that matters most: prose wraps to this instead of stretching the window.
         event.setMaxWidth(layout.width());
 
@@ -68,7 +82,8 @@ public final class LabelPanels {
 
         // The name is redrawn by whichever row the layout gives it. Only ever element zero,
         // and only when it is text -- another mod may have put something of its own in front.
-        if (layout.namesItem() && elements.get(0).left().isPresent()) elements.remove(0);
+        boolean nameIsOurs = layout.namesItem() && host.redrawsName();
+        if (nameIsOurs && elements.get(0).left().isPresent()) elements.remove(0);
 
         List<Either<FormattedText, TooltipComponent>> prologue = new ArrayList<>();
         boolean first = true;

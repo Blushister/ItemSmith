@@ -46,6 +46,7 @@ config.
 | `itemsmith.abilities` | Composing and testing abilities |
 | `itemsmith.visuals` | Auras, aura sounds, tooltips |
 | `itemsmith.library` | Saving, giving, taking and deleting library entries |
+| `itemsmith.apotheosis` | Apotheosis rarity, sockets and affixes, when Apotheosis is installed |
 | `itemsmith.nbt` | The raw `custom_data` tab |
 
 An edit is charged to every node it touches, so somebody with `appearance` alone can rename
@@ -59,13 +60,16 @@ an item and nothing else.
 - **limits** — the largest attribute modifier, enchantment level and durability an editor may
   apply.
 - **session** — how long an editor session survives unapplied.
-- **features** — `library`, `handoutLog`, `abilities`, `auras`, `tooltips`, `auraSounds`.
-  Each switches off one whole feature.
+- **features** — `library`, `handoutLog`, `abilities`, `auras`, `tooltips`, `auraSounds`,
+  `apotheosis`, and `tooltipHost`. Each switches off one whole feature; `tooltipHost` says
+  which mod draws the window around a tooltip (`AUTO`, `ITEMSMITH`, `SIMPLY_TOOLTIPS`,
+  `LEGENDARY_TOOLTIPS`).
 - **audit** — whether every applied edit and every refusal is written to the server log.
 
 ## What it does
 
-**Editing.** Seven tabs: appearance, stats, components, abilities, aura, tooltip, raw NBT.
+**Editing.** Seven tabs: appearance, stats, components, abilities, aura, tooltip, raw NBT --
+and an eighth, Apotheosis, on servers that run it.
 Gradients on names and lore, a live preview of the aura drawn from the same formulas the world
 uses, and a tooltip preview rendered through the game's own pipeline rather than imitated.
 
@@ -94,6 +98,27 @@ The rules the server-side code follows: no work on a tick, nothing proportional 
 the world, and an early exit for the case where nothing has been configured. A revoked item is
 checked for when a player opens a container, which costs under a microsecond for a double
 chest, and nothing at all when nothing is revoked.
+
+## Other mods
+
+Itemsmith has no hard dependency on any of these. Each is found at runtime, and an absent one
+is a feature that quietly does not appear rather than a crash.
+
+**Tooltip mods.** A tooltip window has exactly one owner, chosen once per client. Simply
+Tooltips is handed the whole description of the panel through its own provider API and draws
+every part of it, so an Itemsmith item gets that mod's borders and animation while keeping its
+own colours, tags and text; the editor then offers its border list. Legendary Tooltips keeps
+its frame and is given the item's colours for it, while Itemsmith still builds the rows
+inside. With neither installed, Itemsmith draws its own panel as before. This is what stops an
+item's name being drawn twice inside two nested frames on a pack that runs several of them.
+
+**Apotheosis.** The editor can set an item's rarity band, its socket count and its affixes,
+each charged to `itemsmith.apotheosis` and bounded by the same server-side validator as
+everything else. Read and written through Apotheosis' own data components and codecs rather
+than its internals, so it survives that mod updating.
+
+**LuckPerms.** Used for permissions when present; otherwise every node falls back to the
+configured op level.
 
 ## Licence
 

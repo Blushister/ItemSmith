@@ -51,6 +51,16 @@ public final class PermissionNodes {
      */
     public static final String LIBRARY = "itemsmith.library";
 
+    /**
+     * Apotheosis' own rarity, sockets and affixes.
+     *
+     * <p>Its own node because it is its own kind of power. An affix is a real attribute
+     * modifier and a rarity is a real loot band: a server running Apotheosis has balanced
+     * around what those numbers mean, and an event host who may make an item sparkle should
+     * not thereby be able to stamp a legendary on it.</p>
+     */
+    public static final String APOTHEOSIS = "itemsmith.apotheosis";
+
     /** Raw {@code custom_data} editing -- the widest privilege. */
     public static final String NBT = "itemsmith.nbt";
 }
