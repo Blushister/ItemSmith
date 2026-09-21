@@ -11,10 +11,16 @@ displayName = "${mod_name}"
 authors = "${mod_authors}"
 description = '''${mod_description}'''
 
-# One mixin, applied only when Legendary Tooltips is installed, so that an item drawn by
-# Itemsmith's own panel is not also framed by that mod. The plugin skips it otherwise.
+# Mixins into other mods, each gated on the mod it targets. NeoForge's own documentation
+# asks for requiredMods whenever a config reaches into another mod: without it the config is
+# loaded on every server, including the ones where its targets do not exist.
 [[mixins]]
-    config = "itemsmith.mixins.json"
+    config = "itemsmith-legendarytooltips.mixins.json"
+    requiredMods = ["legendarytooltips"]
+
+[[mixins]]
+    config = "itemsmith-simplytooltips.mixins.json"
+    requiredMods = ["simplytooltips"]
 
 [[dependencies.${mod_id}]]
     modId = "neoforge"

@@ -58,11 +58,22 @@ public final class TooltipHosts {
         return simplyReady;
     }
 
-    /** True when Legendary Tooltips is installed and its colour setters were found. */
+    /**
+     * True when Legendary Tooltips is installed and Itemsmith can reach its colours.
+     *
+     * <p>Registering the Iceberg listener here, on the first tooltip, is deliberate: its
+     * event keeps listeners in the order they were added, and everything that registers while
+     * the game loads has long since done so by the time a tooltip is drawn.</p>
+     */
     public static boolean legendaryReady() {
         if (legendaryReady == null) {
+            legendaryReady = false;
             legendaryReady = Reflect.modPresent(TooltipHost.LEGENDARY_ID)
                     && LegendaryTooltipsBridge.available();
+
+            if (legendaryReady) {
+                com.itemsmith.compat.legendarytooltips.IcebergColours.register();
+            }
         }
         return legendaryReady;
     }
