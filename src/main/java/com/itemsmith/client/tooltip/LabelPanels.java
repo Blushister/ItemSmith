@@ -54,7 +54,10 @@ public final class LabelPanels {
 
         ItemStack stack = event.getItemStack();
         ItemLabel label = LabelStorage.read(stack);
-        if (label == null) return;
+        if (label == null) {
+            LegendaryTooltipsBridge.owns(null);
+            return;
+        }
 
         PanelLayout layout = label.panel();
         if (!layout.decorated()) return;
@@ -63,11 +66,11 @@ public final class LabelPanels {
         // its own registry and has already been handed it, so there is nothing to add here and
         // adding it anyway is how the name ends up drawn twice inside two frames.
         TooltipHost host = TooltipHosts.hostFor(label);
-        if (host == TooltipHost.LEGENDARY_TOOLTIPS) {
-            // Legendary Tooltips draws only the frame, so the rows are still ours. What it
-            // needs is the colour, set now for the tooltip it is about to draw.
-            LegendaryTooltipsBridge.tint(label);
-        }
+
+        // Said before the window is drawn, because the mixin that stops Legendary Tooltips
+        // drawing over a panel it does not own cannot work the answer out for itself.
+        LegendaryTooltipsBridge.owns(label);
+
         if (!host.buildsRows()) return;
 
         // The one line that matters most: prose wraps to this instead of stretching the window.

@@ -2,83 +2,104 @@ package com.itemsmith.compat.legendarytooltips;
 
 import com.itemsmith.compat.Reflect;
 import com.itemsmith.compat.TooltipHost;
+import com.itemsmith.compat.TooltipHosts;
 import com.itemsmith.visual.ItemLabel;
+import com.itemsmith.visual.LabelStorage;
 import com.itemsmith.visual.PanelLayout;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-import java.lang.reflect.Method;
+import java.lang.reflect.Constructor;
 
 /**
- * Tints Legendary Tooltips' frame with the item's own colour.
+ * Where Itemsmith and Legendary Tooltips meet.
  *
- * <p>Legendary Tooltips has no interface for handing it a tooltip: it decides a frame per
- * item from its config and draws it with its own mixins. What it does expose is four static
- * setters that its renderer reads for the frame it is about to draw. Setting them just before
- * a tooltip is gathered is the whole integration -- the frame stays theirs, ornate and
- * animated, and the colour becomes the item's.</p>
+ * <p>The first version of this class was wrong, and wrong in a way worth recording. Legendary
+ * Tooltips publishes four public static setters -- {@code setCurrentTooltipBorderStart} and
+ * its three siblings -- and they read exactly like an integration point. They are not. Its own
+ * colour event calls them to record what it has already decided, and nothing anywhere reads
+ * them back. Every colour pushed through them was discarded, which is why choosing Legendary
+ * Tooltips in the editor looked identical to not choosing it.</p>
  *
- * <p>That is a smaller integration than the Simply Tooltips one, and deliberately so. Itemsmith
- * keeps its rows and its text; only the window around them changes hands. An item that reads
- * the same on a server with Legendary Tooltips and on one without is worth more than one that
- * looks spectacular on exactly one pack.</p>
+ * <p>What actually decides a Legendary Tooltips window is two methods: the colour event, whose
+ * return value Iceberg applies, and {@code TooltipDecor.drawBorder}, which draws the name
+ * separator before it ever looks at which frame it was given. Both are reached by mixin, and
+ * this class is what those mixins ask. Nothing here is called unless that mod is installed.</p>
  */
 @OnlyIn(Dist.CLIENT)
 public final class LegendaryTooltipsBridge {
 
     private LegendaryTooltipsBridge() {}
 
-    private static final String DECOR =
-            "com.anthonyhilyard.legendarytooltips.tooltip.TooltipDecor";
-
-    private static Method borderStart;
-    private static Method borderEnd;
-    private static Method backgroundStart;
-    private static Method backgroundEnd;
-
-    private static boolean ready;
-    private static boolean usable;
+    private static final String COLOUR_RESULT =
+            "com.anthonyhilyard.iceberg.events.client.RenderTooltipEvents$ColorExtResult";
 
     /**
-     * Finds the four setters, once.
+     * Whether the tooltip about to be drawn belongs to somebody else.
      *
-     * @return true when the item's colours can be pushed to Legendary Tooltips
+     * <p>Set while the tooltip's contents are gathered and read a moment later while it is
+     * drawn, both on the render thread, for the same tooltip. It lives here rather than being
+     * worked out in the mixin because one of {@code drawBorder}'s parameters is a type
+     * Itemsmith does not compile against, and an injector must match the descriptor exactly --
+     * so the mixin takes no parameters at all and asks this instead.</p>
      */
-    public static boolean available() {
-        if (ready) return usable;
-        ready = true;
+    private static boolean suppressFrame;
 
-        if (!Reflect.modPresent(TooltipHost.LEGENDARY_ID)) return false;
-
-        borderStart = Reflect.method(DECOR, "setCurrentTooltipBorderStart", int.class);
-        borderEnd = Reflect.method(DECOR, "setCurrentTooltipBorderEnd", int.class);
-        backgroundStart = Reflect.method(DECOR, "setCurrentTooltipBackgroundStart", int.class);
-        backgroundEnd = Reflect.method(DECOR, "setCurrentTooltipBackgroundEnd", int.class);
-
-        usable = borderStart != null && borderEnd != null
-                && backgroundStart != null && backgroundEnd != null;
-        return usable;
+    public static boolean frameSuppressed() {
+        return suppressFrame;
     }
 
     /**
-     * Hands Legendary Tooltips the colours for the tooltip it is about to draw.
+     * Records who owns the window about to be drawn.
      *
-     * <p>Called per tooltip, which is why the lookups above are cached and why nothing here
-     * allocates. The values are global for exactly one draw: Legendary Tooltips reads them
-     * while drawing and the next item overwrites them, so there is nothing to put back.</p>
+     * <p>Called for every tooltip, including the ones Itemsmith has nothing to do with, so
+     * that the answer is never left over from the last item that did.</p>
      */
-    public static void tint(ItemLabel label) {
-        if (label == null || !available()) return;
+    public static void owns(ItemLabel label) {
+        suppressFrame = label != null
+                && label.panel().decorated()
+                && TooltipHosts.hostFor(label) != TooltipHost.LEGENDARY_TOOLTIPS;
+    }
+
+    /**
+     * The colours this item wants, in Iceberg's own shape, or null to leave theirs alone.
+     *
+     * @param theirs what Legendary Tooltips decided, kept when the item has no opinion
+     */
+    public static Object colours(ItemStack stack, Object theirs) {
+        if (stack == null || stack.isEmpty()) return null;
+
+        ItemLabel label = LabelStorage.read(stack);
+        if (label == null) return null;
 
         PanelLayout panel = label.panel();
+        if (!panel.decorated()) return null;
+
         int accent = label.color();
-
-        Reflect.callStatic(borderStart, panel.borderStart(accent));
-        Reflect.callStatic(borderEnd, panel.borderEnd(accent));
-
         int background = panel.background(accent);
-        Reflect.callStatic(backgroundStart, background);
-        Reflect.callStatic(backgroundEnd, darken(background));
+
+        return result(background, darken(background),
+                panel.borderStart(accent), panel.borderEnd(accent));
+    }
+
+    /** Iceberg's record: background start and end, then border start and end. */
+    private static Object result(int backgroundStart, int backgroundEnd,
+                                 int borderStart, int borderEnd) {
+        Class<?> type = Reflect.type(COLOUR_RESULT);
+        if (type == null) return null;
+
+        for (Constructor<?> candidate : type.getConstructors()) {
+            if (candidate.getParameterCount() != 4) continue;
+
+            try {
+                return candidate.newInstance(backgroundStart, backgroundEnd,
+                        borderStart, borderEnd);
+            } catch (Throwable e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     /** The background fades downward, the way theirs does, instead of sitting flat. */
@@ -88,5 +109,10 @@ public final class LegendaryTooltipsBridge {
         int g = (((argb >> 8) & 0xFF) * 3) / 4;
         int b = ((argb & 0xFF) * 3) / 4;
         return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    /** Whether that mod is installed at all, which is all the host resolver needs to know. */
+    public static boolean available() {
+        return Reflect.type("com.anthonyhilyard.legendarytooltips.tooltip.TooltipDecor") != null;
     }
 }

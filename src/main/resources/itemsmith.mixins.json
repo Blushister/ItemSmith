@@ -9,6 +9,8 @@
   },
   "client": [
     "LegendaryFrameMixin",
+    "LegendaryBorderMixin",
+    "LegendaryColourMixin",
     "SimplyThemeMixin"
   ]
 }

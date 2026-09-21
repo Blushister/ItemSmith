@@ -27,6 +27,12 @@ public final class ItemsmithMixinPlugin implements IMixinConfigPlugin {
             "com.itemsmith.mixin.LegendaryFrameMixin",
             "com.anthonyhilyard.legendarytooltips.config.LegendaryTooltipsConfig",
 
+            "com.itemsmith.mixin.LegendaryBorderMixin",
+            "com.anthonyhilyard.legendarytooltips.tooltip.TooltipDecor",
+
+            "com.itemsmith.mixin.LegendaryColourMixin",
+            "com.anthonyhilyard.legendarytooltips.LegendaryTooltips",
+
             "com.itemsmith.mixin.SimplyThemeMixin",
             "net.sweenus.simplytooltips.client.render.TooltipRenderer");
 
