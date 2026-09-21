@@ -39,6 +39,8 @@ public final class ItemsmithCommand {
                 .then(Commands.literal("journal").executes(context -> log(context.getSource())))
                 .then(Commands.literal("log").executes(context -> log(context.getSource())))
                 .then(Commands.literal("trace").executes(context -> trace(context.getSource())))
+                .then(Commands.literal("apotheosis")
+                        .executes(context -> apotheosis(context.getSource())))
                 .then(Commands.literal("library")
                         .executes(context -> library(context.getSource())))
                 .then(Commands.literal("give")
@@ -133,6 +135,33 @@ public final class ItemsmithCommand {
         }
 
         JournalHandler.trace(player);
+        return 1;
+    }
+
+    /**
+     * Says what Apotheosis makes of the item in hand.
+     *
+     * <p>Here because an item can carry a perfectly correct rarity, socket count and affix
+     * list and still show nothing in game -- Apotheosis honours an affix only on an item of a
+     * fitting category, and only when the item has a rarity at all. Without a way to ask, the
+     * only way to find that out is to guess, apply, and hover.</p>
+     */
+    private static int apotheosis(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            source.sendFailure(Component.translatable("itemsmith.command.players_only"));
+            return 0;
+        }
+        if (!PermissionService.has(player, PermissionNodes.EDIT)) {
+            ItemsmithAuditLog.deniedAccess(player, PermissionNodes.EDIT);
+            source.sendFailure(Component.translatable("itemsmith.command.no_permission"));
+            return 0;
+        }
+
+        for (String line : com.itemsmith.compat.apotheosis.ApotheosisReport.of(
+                player.getMainHandItem())) {
+            source.sendSuccess(() -> Component.literal(line), false);
+        }
         return 1;
     }
 

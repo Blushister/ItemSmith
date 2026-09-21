@@ -32,6 +32,7 @@ config.
 | `/itemsmith edit` | Opens the editor on the item in your main hand |
 | `/itemsmith journal` | Opens the journal of every edit and handout (`log` still works) |
 | `/itemsmith trace` | Says in chat where the item in hand came from, without opening a screen |
+| `/itemsmith apotheosis` | Says what Apotheosis makes of the item in hand, and which of its affixes it will ignore |
 | `/itemsmith library` | Opens the library of saved items |
 | `/itemsmith give <player> <id>` | Hands a library entry to a player, by its six-character id |
 
