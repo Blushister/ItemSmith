@@ -174,6 +174,12 @@ public final class ApotheosisTab implements EditorTab {
         leftX = x;
         rightX = x + leftWidth + GAP;
 
+        // Affixes that do not fit this item are dropped on the way in, not only when the band
+        // changes. An item edited before the editor could check them still carries them, and
+        // Apotheosis has been ignoring them all along -- showing them is what made the tab look
+        // like it worked when it did not.
+        state.gear(pruned(state, state.gear().rarity()));
+
         suggestions = searchAffixes(state);
 
         layoutRarity(screen, state, y, editable);

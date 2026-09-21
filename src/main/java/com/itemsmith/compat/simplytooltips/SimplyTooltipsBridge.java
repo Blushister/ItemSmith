@@ -80,8 +80,9 @@ public final class SimplyTooltipsBridge {
 
         styles = readStyleNames();
         registered = true;
-        Itemsmith.LOGGER.info("[Itemsmith] Simply Tooltips is drawing Itemsmith tooltips; "
-                + "{} border styles offered in the editor.", styles.size());
+        // Registered, not enthroned: whether it draws a given item is that item's decision.
+        Itemsmith.LOGGER.info("[Itemsmith] Simply Tooltips accepted Itemsmith's tooltip "
+                + "provider; {} of its borders are offered in the editor.", styles.size());
         return true;
     }
 

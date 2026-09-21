@@ -80,10 +80,12 @@ public final class LabelPanels {
         Component title = stack.getHoverName();
         List<Component> badges = LabelFacts.of(stack, label).badges(label);
 
-        // The name is redrawn by whichever row the layout gives it. Only ever element zero,
-        // and only when it is text -- another mod may have put something of its own in front.
-        boolean nameIsOurs = layout.namesItem() && host.redrawsName();
-        if (nameIsOurs && elements.get(0).left().isPresent()) elements.remove(0);
+        // The name is redrawn by whichever row the layout gives it, so the game's own copy
+        // has to go. Found by what it says rather than by its position: Legendary Tooltips
+        // puts a spinning item model in front of it, and the old check -- element zero, and
+        // only if it is text -- then quietly matched nothing and left the name to be drawn
+        // twice, once by the game and once by us.
+        if (layout.namesItem() && host.redrawsName()) removeName(elements, stack.getHoverName());
 
         List<Either<FormattedText, TooltipComponent>> prologue = new ArrayList<>();
         boolean first = true;
@@ -101,6 +103,30 @@ public final class LabelPanels {
                     new PanelPiece(block, layout, accent, false, stack, title, badges)));
         }
     }
+
+    /**
+     * Takes the game's own name line out, wherever another mod has pushed it to.
+     *
+     * <p>Only the first few entries are searched. Lore can repeat a name, and a tooltip that
+     * loses a line of the item's story because it happened to match the title is a worse
+     * failure than the duplicate this is here to prevent.</p>
+     */
+    private static void removeName(List<Either<FormattedText, TooltipComponent>> elements,
+                                   Component name) {
+        String plain = name.getString();
+        int reach = Math.min(elements.size(), NAME_SEARCH_DEPTH);
+
+        for (int i = 0; i < reach; i++) {
+            FormattedText text = elements.get(i).left().orElse(null);
+            if (text != null && plain.equals(text.getString())) {
+                elements.remove(i);
+                return;
+            }
+        }
+    }
+
+    /** How far down the list the item's own name may have been pushed by another mod. */
+    private static final int NAME_SEARCH_DEPTH = 4;
 
     /** A tag row with no tags would still take its height, leaving a hole in the panel. */
     private static boolean skip(PanelLayout.Block block, List<Component> badges) {
