@@ -111,17 +111,28 @@ handed the whole description through its provider API and draw every part of it,
 gets that mod's borders and animation while keeping its own colours, tags and text, and the
 editor offers its border list. Legendary Tooltips keeps its frame and is given the item's
 colours for it, while Itemsmith still builds the rows inside. Only the mods actually installed
-are offered; `tooltipHost` in the config is the default for items that do not choose. This is
-what stops an item's name being drawn twice inside two nested frames on a pack that runs
-several of them.
+are offered; `tooltipHost` in the config is the default for items that do not choose.
 
-**Apotheosis.** The editor can set an item's rarity band, its socket count and its affixes,
-each charged to `itemsmith.apotheosis` and bounded by the same server-side validator as
-everything else. The rarity comes first and gates the rest, because Apotheosis ignores affixes
-on an item without one, and the affixes offered are the ones it says apply to that item at
-that band -- so nothing can be set that will be silently thrown away. Read and written through
-Apotheosis' own data components and codecs rather than its internals, so it survives that mod
-updating.
+An item that chose one owner is not drawn by the others: Legendary Tooltips has no interface
+for opting out, so Itemsmith carries a single mixin into its frame lookup that says "not this
+item" and nothing else. It is skipped outright when that mod is absent, and every item
+Itemsmith has never touched is framed exactly as before. This is what stops an item's name
+being drawn twice inside two nested frames on a pack that runs several of them.
+
+**Apotheosis.** The editor can set an item's rarity band, its affixes and their strength, how
+many sockets it carries and which gem sits in each at which purity, and a bonus to its
+durability -- all charged to `itemsmith.apotheosis` and bounded by the same server-side
+validator as everything else.
+
+The rarity comes first and gates the rest, because Apotheosis ignores affixes on an item
+without one. Nothing is offered that Apotheosis would then throw away: an affix appears only
+when it says that affix applies to this item at this band, a gem only when it has a bonus for
+this kind of item, and both are dropped when the band or the socket count changes underneath
+them. `/itemsmith apotheosis` asks that mod directly what it makes of the item in hand, which
+is the fastest way to find out why something is not showing.
+
+Read and written through Apotheosis' own data components and codecs rather than its internals,
+except for building a gem, which Apotheosis does itself from a gem and a purity.
 
 **LuckPerms.** Used for permissions when present; otherwise every node falls back to the
 configured op level.

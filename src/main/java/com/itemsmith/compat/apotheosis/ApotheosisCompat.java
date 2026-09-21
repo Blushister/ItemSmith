@@ -12,11 +12,13 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -43,6 +45,9 @@ public final class ApotheosisCompat {
     private static final String RARITY_REGISTRY = "dev.shadowsoffire.apotheosis.loot.RarityRegistry";
     private static final String DYNAMIC_REGISTRY = "dev.shadowsoffire.placebo.reload.DynamicRegistry";
     private static final String LOOT_RARITY = "dev.shadowsoffire.apotheosis.loot.LootRarity";
+    private static final String GEM_REGISTRY = "dev.shadowsoffire.apotheosis.socket.gem.GemRegistry";
+    private static final String GEM = "dev.shadowsoffire.apotheosis.socket.gem.Gem";
+    private static final String PURITY = "dev.shadowsoffire.apotheosis.socket.gem.Purity";
     private static final String LOOT_CATEGORY = "dev.shadowsoffire.apotheosis.loot.LootCategory";
     private static final String AFFIX = "dev.shadowsoffire.apotheosis.affix.Affix";
 
@@ -51,6 +56,8 @@ public final class ApotheosisCompat {
 
     private static List<String> rarityIds;
     private static List<String> affixIds;
+    private static List<String> gemIds;
+    private static List<String> purities;
 
     /**
      * Whether Apotheosis is installed and still keeps its data where Itemsmith expects.
@@ -81,7 +88,8 @@ public final class ApotheosisCompat {
     /** The components Itemsmith writes, for the permission policy to charge to a node. */
     public static List<DataComponentType<?>> editedComponents() {
         List<DataComponentType<?>> types = new ArrayList<>(3);
-        for (String path : List.of("rarity", "sockets", "affixes")) {
+        for (String path : List.of("rarity", "sockets", "affixes", "socketed_gems",
+                "durability_bonus")) {
             DataComponentType<?> type = component(path);
             if (type != null) types.add(type);
         }
@@ -111,7 +119,41 @@ public final class ApotheosisCompat {
             }
         }
 
-        return new ApotheosisGear(rarity, sockets, affixes);
+        float durability = 0.0F;
+        if (encoded(stack, "durability_bonus") instanceof NumericTag bonus) {
+            durability = bonus.getAsFloat();
+        }
+
+        return new ApotheosisGear(rarity, sockets, affixes, readGems(stack), durability);
+    }
+
+    /**
+     * The gems sitting in the item's sockets, as ids and purities.
+     *
+     * <p>Each one is a whole {@link ItemStack} in Apotheosis' world, so this reads them as
+     * stacks and then asks each stack for the two components that say which gem it is. Going
+     * through the value rather than the codec here because the container is vanilla's and
+     * already hands back stacks.</p>
+     */
+    private static List<ApotheosisGear.Socketed> readGems(ItemStack stack) {
+        DataComponentType<?> type = component("socketed_gems");
+        if (type == null) return List.of();
+
+        if (!(stack.get(type) instanceof ItemContainerContents contents)) return List.of();
+
+        List<ApotheosisGear.Socketed> gems = new ArrayList<>();
+        for (ItemStack gem : contents.nonEmptyItems()) {
+            String id = asString(encoded(gem, "gem"));
+            if (id.isEmpty()) continue;
+
+            String purity = asString(encoded(gem, "purity"));
+            gems.add(new ApotheosisGear.Socketed(id, purity));
+        }
+        return List.copyOf(gems);
+    }
+
+    private static String asString(Tag tag) {
+        return tag instanceof StringTag text ? text.getAsString() : "";
     }
 
     /**
@@ -166,6 +208,15 @@ public final class ApotheosisCompat {
             complete &= write(stack, "sockets", net.minecraft.nbt.IntTag.valueOf(gear.sockets()));
         }
 
+        if (gear.durability() <= 0.0F) {
+            clear(stack, "durability_bonus");
+        } else {
+            complete &= write(stack, "durability_bonus",
+                    net.minecraft.nbt.FloatTag.valueOf(gear.durability()));
+        }
+
+        complete &= writeGems(stack, gear);
+
         if (gear.affixes().isEmpty()) {
             clear(stack, "affixes");
         } else {
@@ -177,6 +228,124 @@ public final class ApotheosisCompat {
         }
 
         return complete;
+    }
+
+    /**
+     * Puts the chosen gems into the item's sockets.
+     *
+     * <p>Apotheosis builds the gem stack itself, from the gem and the purity, because a gem is
+     * a real item with its own components and guessing at them is how an editor produces
+     * something that looks like a gem and behaves like nothing. The container around them is
+     * vanilla's, so only the one step needs Apotheosis at all.</p>
+     */
+    private static boolean writeGems(ItemStack stack, ApotheosisGear gear) {
+        DataComponentType<?> type = component("socketed_gems");
+        if (type == null) return false;
+
+        if (gear.gems().isEmpty()) {
+            clear(stack, "socketed_gems");
+            return true;
+        }
+
+        List<ItemStack> stacks = new ArrayList<>(gear.gems().size());
+        boolean complete = true;
+
+        for (ApotheosisGear.Socketed socketed : gear.gems()) {
+            ItemStack gem = gemStack(socketed.gem(), socketed.purity());
+            if (gem == null || gem.isEmpty()) {
+                // A gem the pack no longer has. The socket is left empty rather than the whole
+                // edit refused: the rest of the item is still what somebody meant to build.
+                Itemsmith.LOGGER.warn("[Itemsmith] Apotheosis has no gem {} at purity {}; "
+                        + "that socket is left empty.", socketed.gem(), socketed.purity());
+                complete = false;
+                continue;
+            }
+            stacks.add(gem);
+        }
+
+        @SuppressWarnings("unchecked")
+        DataComponentType<ItemContainerContents> raw = (DataComponentType<ItemContainerContents>) type;
+        stack.set(raw, ItemContainerContents.fromItems(stacks));
+        return complete;
+    }
+
+    /** One gem item, built by Apotheosis from a gem id and a purity. */
+    public static ItemStack gemStack(String gemId, String purity) {
+        Object gem = valueIn(GEM_REGISTRY, gemId);
+        Object level = purityValue(purity);
+        if (gem == null || level == null) return null;
+
+        Class<?> purityType = Reflect.type(PURITY);
+        if (purityType == null) return null;
+
+        Object built = Reflect.call(Reflect.method(GEM, "toStack", purityType), gem, level);
+        return built instanceof ItemStack made ? made : null;
+    }
+
+    /** One of Apotheosis' six purities, by name. */
+    private static Object purityValue(String name) {
+        if (name == null || name.isBlank()) return null;
+        return Reflect.staticField(PURITY, name.trim().toUpperCase(Locale.ROOT));
+    }
+
+    /** Every gem this pack loaded, sorted, or empty when Apotheosis will not say. */
+    public static List<String> gemIds() {
+        if (gemIds == null || gemIds.isEmpty()) gemIds = keysOf(GEM_REGISTRY);
+        return gemIds;
+    }
+
+    /** The six purities, weakest first, as Apotheosis declares them. */
+    public static List<String> purities() {
+        if (purities != null && !purities.isEmpty()) return purities;
+
+        Class<?> type = Reflect.type(PURITY);
+        Object[] values = type == null ? null : type.getEnumConstants();
+        if (values == null) return List.of(ApotheosisGear.DEFAULT_PURITY);
+
+        List<String> names = new ArrayList<>(values.length);
+        for (Object value : values) {
+            if (value instanceof Enum<?> constant) names.add(constant.name());
+        }
+        purities = List.copyOf(names);
+        return purities;
+    }
+
+    /**
+     * The gems that would do something in this item, at this purity.
+     *
+     * <p>A gem carries a bonus per loot category, and a gem with no bonus for the category the
+     * item belongs to sits in its socket doing nothing. Asking first is what keeps the editor
+     * from offering a choice that quietly amounts to decoration.</p>
+     */
+    public static List<String> gemsFor(ItemStack target) {
+        List<String> all = gemIds();
+        if (all.isEmpty() || target == null || target.isEmpty()) return all;
+
+        Object category = Reflect.callStatic(
+                Reflect.method(LOOT_CATEGORY, "forItem", ItemStack.class), target);
+        Class<?> categoryType = Reflect.type(LOOT_CATEGORY);
+        if (category == null || categoryType == null) return all;
+
+        Method getBonus = Reflect.method(GEM, "getBonus", categoryType);
+        if (getBonus == null) return all;
+
+        List<String> fitting = new ArrayList<>();
+        for (String id : all) {
+            Object gem = valueIn(GEM_REGISTRY, id);
+            if (gem != null && Reflect.call(getBonus, gem, category) != null) fitting.add(id);
+        }
+        // Every gem refused is far likelier to mean the question failed than that the pack has
+        // none for a sword.
+        return fitting.isEmpty() ? all : List.copyOf(fitting);
+    }
+
+    /** What Apotheosis calls this gem, or its id when it will not say. */
+    public static String gemName(String gemId) {
+        ItemStack gem = gemStack(gemId, ApotheosisGear.DEFAULT_PURITY);
+        if (gem == null || gem.isEmpty()) return gemId;
+
+        String name = gem.getHoverName().getString();
+        return name.isBlank() ? gemId : name;
     }
 
     /** Takes a component off the stack, for the gear that no longer mentions it. */
@@ -337,6 +506,8 @@ public final class ApotheosisCompat {
     public static void forgetLists() {
         rarityIds = null;
         affixIds = null;
+        gemIds = null;
+        purities = null;
     }
 
     /**

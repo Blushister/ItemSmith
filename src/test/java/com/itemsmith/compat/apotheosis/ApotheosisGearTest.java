@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -122,5 +123,121 @@ class ApotheosisGearTest {
     void rarityIsTrimmed() {
         assertEquals("apotheosis:rare", ApotheosisGear.NONE.withRarity("  apotheosis:rare  ")
                 .rarity());
+    }
+
+    // -- gems in sockets -------------------------------------------------------
+
+    @Test
+    @DisplayName("a gem goes in the first free socket, and no further")
+    void gemsFillSockets() {
+        ApotheosisGear gear = ApotheosisGear.NONE.withSockets(2)
+                .withGem("apotheosis:ballast", "FLAWLESS")
+                .withGem("apotheosis:citrine", null);
+
+        assertEquals(2, gear.gems().size());
+        assertEquals(0, gear.freeSockets());
+        assertEquals("FLAWLESS", gear.gems().get(0).purity());
+
+        // A purity nobody named is the one a fresh gem starts at, not an empty string.
+        assertEquals(ApotheosisGear.DEFAULT_PURITY, gear.gems().get(1).purity());
+
+        // There is no third socket, so there is no third gem.
+        assertEquals(gear, gear.withGem("apotheosis:spinel", "PERFECT"));
+    }
+
+    @Test
+    @DisplayName("a socket can be re-cut or emptied")
+    void socketsCanBeChanged() {
+        ApotheosisGear gear = ApotheosisGear.NONE.withSockets(2)
+                .withGem("apotheosis:ballast", "NORMAL")
+                .withGem("apotheosis:citrine", "NORMAL");
+
+        ApotheosisGear raised = gear.withGemAt(0, "apotheosis:ballast", "PERFECT");
+        assertEquals("PERFECT", raised.gems().get(0).purity());
+
+        ApotheosisGear emptied = raised.withGemAt(0, null, null);
+        assertEquals(1, emptied.gems().size());
+        assertEquals("apotheosis:citrine", emptied.gems().get(0).gem());
+
+        // A socket that is not there is not an error.
+        assertEquals(emptied, emptied.withGemAt(7, "apotheosis:spinel", "NORMAL"));
+    }
+
+    /**
+     * The case that made the tab lie: Apotheosis ignores a gem in a socket that does not
+     * exist, so an editor still showing one is describing an item nobody will receive.
+     */
+    @Test
+    @DisplayName("taking sockets away takes the gems in them")
+    void shrinkingDropsGems() {
+        ApotheosisGear gear = ApotheosisGear.NONE.withSockets(3)
+                .withGem("apotheosis:ballast", "NORMAL")
+                .withGem("apotheosis:citrine", "NORMAL")
+                .withGem("apotheosis:spinel", "NORMAL");
+
+        assertEquals(1, gear.withSockets(1).gems().size());
+        assertEquals("apotheosis:ballast", gear.withSockets(1).gems().get(0).gem());
+
+        assertEquals(0, gear.withSockets(0).gems().size());
+        assertEquals(0, gear.withSockets(-1).gems().size());
+    }
+
+    @Test
+    @DisplayName("more gems than sockets is refused")
+    void gemsNeedSockets() {
+        ApotheosisGear crowded = new ApotheosisGear("", 1, Map.of(),
+                List.of(new ApotheosisGear.Socketed("apotheosis:ballast", "NORMAL"),
+                        new ApotheosisGear.Socketed("apotheosis:citrine", "NORMAL")), 0.0F);
+
+        assertNotNull(crowded.problem());
+    }
+
+    @Test
+    @DisplayName("a gem id that is not an id is refused")
+    void gemIdsAreChecked() {
+        assertNotNull(ApotheosisGear.NONE.withSockets(1)
+                .withGem("not an id", "NORMAL").problem());
+        assertNull(ApotheosisGear.NONE.withSockets(1)
+                .withGem("apotheosis:ballast", "NORMAL").problem());
+    }
+
+    // -- durability ------------------------------------------------------------
+
+    @Test
+    @DisplayName("the durability bonus is bounded")
+    void durabilityIsBounded() {
+        assertNull(ApotheosisGear.NONE.withDurability(0.0F).problem());
+        assertNull(ApotheosisGear.NONE.withDurability(ApotheosisGear.MAX_DURABILITY).problem());
+
+        assertNotNull(ApotheosisGear.NONE.withDurability(-0.5F).problem());
+        assertNotNull(ApotheosisGear.NONE
+                .withDurability(ApotheosisGear.MAX_DURABILITY + 0.1F).problem());
+        assertNotNull(ApotheosisGear.NONE.withDurability(Float.NaN).problem());
+    }
+
+    /** Everything must survive the round trip, or an edit silently drops half of itself. */
+    @Test
+    @DisplayName("changing one thing keeps the others")
+    void nothingIsLostInPassing() {
+        ApotheosisGear gear = ApotheosisGear.NONE
+                .withRarity("apotheosis:mythic")
+                .withSockets(2)
+                .withGem("apotheosis:ballast", "PERFECT")
+                .withAffix("apotheosis:generic/attribute/lucky", 1.0F)
+                .withDurability(0.5F);
+
+        ApotheosisGear renamed = gear.withRarity("apotheosis:rare");
+        assertEquals(1, renamed.gems().size());
+        assertEquals(1, renamed.affixes().size());
+        assertEquals(0.5F, renamed.durability());
+
+        ApotheosisGear reaffixed = gear.withAffix("apotheosis:generic/attribute/lucky", 2.0F);
+        assertEquals(1, reaffixed.gems().size());
+        assertEquals(0.5F, reaffixed.durability());
+        assertEquals("apotheosis:mythic", reaffixed.rarity());
+
+        ApotheosisGear stripped = gear.withoutAffix("apotheosis:generic/attribute/lucky");
+        assertEquals(1, stripped.gems().size());
+        assertEquals(0.5F, stripped.durability());
     }
 }
