@@ -161,4 +161,36 @@ class PanelLayoutTest {
         assertNull(PanelLayout.fromTag(null));
         assertNull(PanelLayout.fromTag(new CompoundTag()));
     }
+
+    // -- the window's colours --------------------------------------------------
+
+    /**
+     * Three files painted a tooltip window and each carried its own copy of this arithmetic.
+     * They had begun to disagree, which is why it lives here now and why it is worth a test.
+     */
+    @Test
+    @DisplayName("the background fades downward and stays as opaque as vanilla's")
+    void backgroundFades() {
+        PanelLayout panel = PanelPresets.of(ItemLabel.Theme.RELIC);
+        int accent = 0x3FA9F5;
+
+        int top = panel.background(accent);
+        int bottom = panel.backgroundEnd(accent);
+
+        assertEquals(top >>> 24, bottom >>> 24, "both ends keep vanilla's alpha");
+        assertTrue((bottom & 0xFF) <= (top & 0xFF), "the bottom is never lighter");
+        assertTrue((bottom & 0xFFFFFF) < (top & 0xFFFFFF) || (top & 0xFFFFFF) == 0,
+                "a coloured ground actually fades");
+    }
+
+    @Test
+    @DisplayName("the border runs from the accent to a darker version of itself")
+    void borderHasDepth() {
+        PanelLayout panel = PanelPresets.of(ItemLabel.Theme.FRAMED);
+        int accent = 0x3FA9F5;
+
+        assertEquals(0xFF000000 | accent, panel.borderStart(accent));
+        assertEquals(0xFF, panel.borderEnd(accent) >>> 24, "the border is never see-through");
+        assertTrue((panel.borderEnd(accent) & 0xFFFFFF) < (accent & 0xFFFFFF));
+    }
 }

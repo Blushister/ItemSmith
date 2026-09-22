@@ -2,7 +2,6 @@ package com.itemsmith.client.tooltip;
 
 import com.itemsmith.compat.TooltipHost;
 import com.itemsmith.compat.TooltipHosts;
-import com.itemsmith.compat.legendarytooltips.LegendaryTooltipsBridge;
 import com.itemsmith.config.ItemsmithConfig;
 import com.itemsmith.visual.ItemLabel;
 import com.itemsmith.visual.PanelLayout;
@@ -57,31 +56,30 @@ public final class LabelPanels {
 
     private static void onGather(RenderTooltipEvent.GatherComponents event) {
         if (!ItemsmithConfig.INSTANCE.tooltipsEnabled.get()) {
-            LegendaryTooltipsBridge.owns(null);
+            TooltipHosts.beginTooltip(null);
             return;
         }
 
         ItemStack stack = event.getItemStack();
         ItemLabel label = LabelStorage.read(stack);
         if (label == null) {
-            LegendaryTooltipsBridge.owns(null);
+            TooltipHosts.beginTooltip(null);
             return;
         }
 
         PanelLayout layout = label.panel();
         if (!layout.decorated()) {
-            LegendaryTooltipsBridge.owns(null);
+            TooltipHosts.beginTooltip(null);
             return;
         }
 
         // Another mod may own this window. Simply Tooltips takes the whole description through
         // its own registry and has already been handed it, so there is nothing to add here and
         // adding it anyway is how the name ends up drawn twice inside two frames.
-        TooltipHost host = TooltipHosts.hostFor(label);
-
-        // Said before the window is drawn, because the mixin that stops Legendary Tooltips
-        // drawing over a panel it does not own cannot work the answer out for itself.
-        LegendaryTooltipsBridge.owns(label);
+        // Recorded before the window is drawn, because the mixins that keep another mod off
+        // a panel it does not own cannot work the answer out for themselves.
+        TooltipHosts.beginTooltip(label);
+        TooltipHost host = TooltipHosts.owner();
 
         if (!host.buildsRows()) return;
 

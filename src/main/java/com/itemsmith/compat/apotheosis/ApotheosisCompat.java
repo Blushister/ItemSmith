@@ -502,14 +502,6 @@ public final class ApotheosisCompat {
         return List.copyOf(ids);
     }
 
-    /** Forgets the cached lists, so a datapack reload is picked up next time. */
-    public static void forgetLists() {
-        rarityIds = null;
-        affixIds = null;
-        gemIds = null;
-        purities = null;
-    }
-
     /**
      * The colour Apotheosis paints a rarity, for the editor to show beside its name.
      *

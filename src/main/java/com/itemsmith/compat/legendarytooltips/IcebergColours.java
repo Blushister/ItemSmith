@@ -32,6 +32,11 @@ public final class IcebergColours {
 
     private IcebergColours() {}
 
+    /** Whether Legendary Tooltips is here at all, which is all the host resolver asks. */
+    public static boolean legendaryPresent() {
+        return Reflect.type("com.anthonyhilyard.legendarytooltips.tooltip.TooltipDecor") != null;
+    }
+
     private static final String EVENTS =
             "com.anthonyhilyard.iceberg.events.client.RenderTooltipEvents";
     private static final String COLOUR_EXT = EVENTS + "$ColorExt";
@@ -123,9 +128,7 @@ public final class IcebergColours {
         if (!panel.decorated()) return null;
 
         int accent = label.color();
-        int background = panel.background(accent);
-
-        return result(background, darken(background),
+        return result(panel.background(accent), panel.backgroundEnd(accent),
                 panel.borderStart(accent), panel.borderEnd(accent));
     }
 
@@ -148,12 +151,4 @@ public final class IcebergColours {
         return null;
     }
 
-    /** The background fades downward instead of sitting flat, the way a vanilla one does. */
-    private static int darken(int argb) {
-        int a = argb >>> 24;
-        int r = (((argb >> 16) & 0xFF) * 3) / 4;
-        int g = (((argb >> 8) & 0xFF) * 3) / 4;
-        int b = ((argb & 0xFF) * 3) / 4;
-        return (a << 24) | (r << 16) | (g << 8) | b;
-    }
 }

@@ -254,6 +254,20 @@ public record PanelLayout(int width, float tint, Corner corner,
         return 0xF0000000 | (r << 16) | (g << 8) | b;
     }
 
+    /**
+     * The bottom of the background, which fades away from the top.
+     *
+     * <p>Here rather than in each of the three places that paint a window, which is where it
+     * used to be, in three copies that had already begun to disagree.</p>
+     */
+    public int backgroundEnd(int accent) {
+        int top = background(accent);
+        int r = (((top >> 16) & 0xFF) * 3) / 4;
+        int g = (((top >> 8) & 0xFF) * 3) / 4;
+        int b = ((top & 0xFF) * 3) / 4;
+        return (top & 0xFF000000) | (r << 16) | (g << 8) | b;
+    }
+
     public int borderStart(int accent) {
         return 0xFF000000 | accent;
     }

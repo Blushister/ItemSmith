@@ -3,6 +3,7 @@ package com.itemsmith.compat.simplytooltips;
 import com.itemsmith.Itemsmith;
 import com.itemsmith.compat.Reflect;
 import com.itemsmith.compat.TooltipHost;
+import com.itemsmith.compat.TooltipHosts;
 import com.itemsmith.visual.ItemLabel;
 import com.itemsmith.visual.LabelStorage;
 import net.minecraft.network.chat.Component;
@@ -11,6 +12,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 import java.lang.reflect.Constructor;
+import java.util.Locale;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -84,6 +86,72 @@ public final class SimplyTooltipsBridge {
         Itemsmith.LOGGER.info("[Itemsmith] Simply Tooltips accepted Itemsmith's tooltip "
                 + "provider; {} of its borders are offered in the editor.", styles.size());
         return true;
+    }
+
+    private static final String DEFINITION = "net.sweenus.simplytooltips.api.ThemeDefinition";
+
+    /** Their record's seven components, in order, so a rebuild puts them all back. */
+    private static final String[] COMPONENTS =
+            {"colors", "motif", "border", "itemAnimStyle", "titleAnimStyle", "itemBorderShape",
+             "customTextKeys"};
+
+    /**
+     * The same theme definition, wearing this item's colours and border.
+     *
+     * <p>Which item this is comes from the tooltip that was just gathered rather than from a
+     * parameter, because the method being intercepted takes an argument of a type Itemsmith
+     * does not compile against and a mixin handler must match the descriptor exactly.</p>
+     *
+     * @param definition what Simply Tooltips resolved on its own; may be null
+     * @return a replacement, or null to leave their answer alone
+     */
+    public static Object restyle(Object definition) {
+        ItemLabel label = TooltipHosts.drawing();
+        if (definition == null || label == null) return null;
+        if (TooltipHosts.owner() != TooltipHost.SIMPLY_TOOLTIPS) return null;
+
+        Class<?> type = Reflect.type(DEFINITION);
+        if (type == null || !type.isInstance(definition)) return null;
+
+        Object colours = theme(label);
+        if (colours == null) return null;
+
+        Object[] parts = new Object[COMPONENTS.length];
+        for (int i = 0; i < COMPONENTS.length; i++) {
+            parts[i] = Reflect.call(Reflect.method(DEFINITION, COMPONENTS[i]), definition);
+        }
+
+        parts[0] = colours;
+
+        String border = borderName(label);
+        if (border != null) parts[2] = border;
+
+        for (Constructor<?> candidate : type.getConstructors()) {
+            if (candidate.getParameterCount() != COMPONENTS.length) continue;
+
+            try {
+                return candidate.newInstance(parts);
+            } catch (Throwable e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The border this item asks for, as a key Simply Tooltips will recognise, or null.
+     *
+     * <p>Their borders are named by constants in one class and referred to elsewhere by
+     * lower-case keys, so the name the editor shows is folded down to match. A name they have
+     * never heard of returns null, which leaves their own choice standing rather than a border
+     * that does not exist.</p>
+     */
+    private static String borderName(ItemLabel label) {
+        String asked = SimplyTooltipsTheme.borderStyle(label);
+        if (asked == null || asked.isBlank()) return null;
+
+        if (Reflect.staticField(BORDERS, asked) == null) return null;
+        return asked.toLowerCase(java.util.Locale.ROOT);
     }
 
     /** Their border constants, by name, so the editor offers what this pack actually has. */

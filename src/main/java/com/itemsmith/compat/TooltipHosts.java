@@ -1,9 +1,10 @@
 package com.itemsmith.compat;
 
 import com.itemsmith.Itemsmith;
-import com.itemsmith.compat.legendarytooltips.LegendaryTooltipsBridge;
+import com.itemsmith.compat.legendarytooltips.IcebergColours;
 import com.itemsmith.compat.simplytooltips.SimplyTooltipsBridge;
 import com.itemsmith.config.ItemsmithConfig;
+import com.itemsmith.visual.ItemLabel;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
@@ -31,13 +32,28 @@ public final class TooltipHosts {
     private static Boolean legendaryReady;
 
     /**
+     * The item whose tooltip is being drawn, and who owns its window.
+     *
+     * <p>Two mixins and a colour listener all need to know this, and none of them can be
+     * handed it: a mixin injector has to match its target's descriptor exactly, and two of the
+     * methods worth reaching take a parameter of a type Itemsmith does not compile against. So
+     * the answer is recorded when the tooltip is gathered and read a few milliseconds later
+     * while it is drawn, both on the render thread, for the same tooltip.</p>
+     *
+     * <p>It lived in a class named after one of the two mods that read it, which is how a
+     * Simply Tooltips bridge came to import a Legendary Tooltips one.</p>
+     */
+    private static ItemLabel drawing;
+    private static TooltipHost owner = TooltipHost.ITEMSMITH;
+
+    /**
      * Who draws this item's window.
      *
      * <p>Called for every tooltip of every item, several times a frame, so the expensive half
      * -- asking the mod list and registering with another mod's API -- is done once and cached,
      * and what happens per item is a field read and an enum comparison.</p>
      */
-    public static TooltipHost hostFor(com.itemsmith.visual.ItemLabel label) {
+    public static TooltipHost hostFor(ItemLabel label) {
         TooltipHost.Preference asked = TooltipHost.effective(
                 label == null ? null : label.window(), configured());
 
@@ -69,11 +85,9 @@ public final class TooltipHosts {
         if (legendaryReady == null) {
             legendaryReady = false;
             legendaryReady = Reflect.modPresent(TooltipHost.LEGENDARY_ID)
-                    && LegendaryTooltipsBridge.available();
+                    && IcebergColours.legendaryPresent();
 
-            if (legendaryReady) {
-                com.itemsmith.compat.legendarytooltips.IcebergColours.register();
-            }
+            if (legendaryReady) IcebergColours.register();
         }
         return legendaryReady;
     }
@@ -89,9 +103,34 @@ public final class TooltipHosts {
         }
     }
 
-    /** Forgets what was found, so a config change takes effect without a restart. */
-    public static void forget() {
-        simplyReady = null;
-        legendaryReady = null;
+    /**
+     * Records whose tooltip is about to be drawn.
+     *
+     * <p>Called for every tooltip, including the ones Itemsmith has nothing to do with, so
+     * that the answer is never left over from the last item that did.</p>
+     */
+    public static void beginTooltip(ItemLabel label) {
+        drawing = label != null && label.panel().decorated() ? label : null;
+        owner = drawing == null ? TooltipHost.ITEMSMITH : hostFor(drawing);
+    }
+
+    /** The label of the tooltip being drawn, or null when it is not an Itemsmith one. */
+    public static ItemLabel drawing() {
+        return drawing;
+    }
+
+    /** Who owns the window being drawn. Meaningless unless {@link #drawing()} is non-null. */
+    public static TooltipHost owner() {
+        return owner;
+    }
+
+    /**
+     * True when another tooltip mod must keep its frame off the window being drawn.
+     *
+     * <p>Which is whenever this one belongs to Itemsmith and was not handed to that mod. An
+     * item that chose it is one Itemsmith wants framed, and says so by not interfering.</p>
+     */
+    public static boolean suppressesForeignFrame() {
+        return drawing != null && owner != TooltipHost.LEGENDARY_TOOLTIPS;
     }
 }

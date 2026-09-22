@@ -1,6 +1,6 @@
 package com.itemsmith.mixin;
 
-import com.itemsmith.compat.legendarytooltips.LegendaryTooltipsBridge;
+import com.itemsmith.compat.TooltipHosts;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -25,6 +25,6 @@ public abstract class LegendaryBorderMixin {
 
     @Inject(method = "drawBorder", at = @At("HEAD"), cancellable = true, remap = false)
     private static void itemsmith$leaveOurWindowAlone(CallbackInfo callback) {
-        if (LegendaryTooltipsBridge.frameSuppressed()) callback.cancel();
+        if (TooltipHosts.suppressesForeignFrame()) callback.cancel();
     }
 }

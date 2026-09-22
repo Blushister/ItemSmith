@@ -177,9 +177,4 @@ public final class ApotheosisInfo {
         return AttributeTooltipContext.of(Minecraft.getInstance().player,
                 Item.TooltipContext.EMPTY, TooltipFlag.NORMAL);
     }
-
-    /** Forgets every description, for a datapack reload. */
-    public static void forget() {
-        LINES.clear();
-    }
 }

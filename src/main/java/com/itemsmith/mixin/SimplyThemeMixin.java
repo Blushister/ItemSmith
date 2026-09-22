@@ -1,6 +1,6 @@
 package com.itemsmith.mixin;
 
-import com.itemsmith.compat.simplytooltips.SimplyTooltipsThemes;
+import com.itemsmith.compat.simplytooltips.SimplyTooltipsBridge;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -27,7 +27,7 @@ public abstract class SimplyThemeMixin {
 
     @Inject(method = "resolveTheme", at = @At("RETURN"), cancellable = true, remap = false)
     private static void itemsmith$dressOurOwn(CallbackInfoReturnable<Object> callback) {
-        Object dressed = SimplyTooltipsThemes.restyle(callback.getReturnValue());
+        Object dressed = SimplyTooltipsBridge.restyle(callback.getReturnValue());
         if (dressed != null) callback.setReturnValue(dressed);
     }
 }

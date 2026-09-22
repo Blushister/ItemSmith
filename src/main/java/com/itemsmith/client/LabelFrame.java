@@ -38,21 +38,22 @@ public final class LabelFrame {
         ItemLabel label = LabelStorage.read(event.getItemStack());
         if (label == null) return;
 
-        // A theme that draws a panel brings the window it was designed for. Leaving that to a
-        // separate toggle meant the ornaments landed in Minecraft's purple box, which read as
-        // vanilla with decorations rather than as something else.
-        // When another mod owns this item's window it paints its own background and border,
-        // and a second opinion on those colours is a frame drawn over a frame.
+        // Only when Itemsmith owns this item's window. Another mod paints its own background
+        // and border, and a second opinion on those colours is a frame drawn over a frame --
+        // when one of them is drawing, the colours reach it through its own door instead.
         if (!com.itemsmith.compat.TooltipHosts.hostFor(label).drawsOwnPanel()) return;
 
         com.itemsmith.visual.PanelLayout layout = label.panel();
         if (layout.decorated()) {
+            // A preset that draws a panel brings the window it was designed for. Leaving
+            // that to a separate toggle put the ornaments in Minecraft's purple box, which
+            // read as vanilla with decorations rather than as something else.
             event.setBackground(layout.background(label.color()));
             event.setBorderStart(layout.borderStart(label.color()));
             event.setBorderEnd(layout.borderEnd(label.color()));
         }
 
-        // An explicit choice still wins over the theme's default.
+        // An explicit choice still wins over the preset's.
         if (!label.frame()) return;
 
         event.setBackground(label.background());
