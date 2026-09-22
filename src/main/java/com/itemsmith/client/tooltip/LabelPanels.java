@@ -106,7 +106,25 @@ public final class LabelPanels {
         // gathered, wherever it decided. It is a row rather than something painted over the
         // window, so no mixin reaches it -- it is taken out here, and the layout decides
         // whether it comes back and where.
-        Either<FormattedText, TooltipComponent> model = takeForeignModel(elements);
+        int modelAt = indexOfForeignModel(elements);
+        Either<FormattedText, TooltipComponent> model =
+                modelAt < 0 ? null : elements.remove(modelAt);
+
+        // A layout that names a model row decides where it goes. One that does not -- every
+        // layout saved before the row existed -- gets the placement it had yesterday: left
+        // where that mod put it, unless Itemsmith is drawing a head of its own, which is the
+        // one arrangement that would show two.
+        boolean placed = layout.rows().stream()
+                .anyMatch(block -> block.kind() == PanelLayout.Kind.MODEL);
+
+        if (model != null && !placed) {
+            if (host.redrawsName()) {
+                model = null;
+            } else {
+                elements.add(Math.min(modelAt, elements.size()), model);
+                model = null;
+            }
+        }
 
         // Measured before a single row is added, and from everything already in the list:
         // a panel drawn at its preset's width inside a wider window puts its corner marks and
@@ -191,7 +209,7 @@ public final class LabelPanels {
     private static final String LEGENDARY_PACKAGE = "com.anthonyhilyard.legendarytooltips.";
 
     /**
-     * Takes another tooltip mod's item model out of the list, to be put back by the layout.
+     * Where another tooltip mod put its item model, or -1 when there is none.
      *
      * <p>Found by class name, because Itemsmith does not compile against that mod, and only
      * within its own package so that nothing else in the tooltip is ever at risk. This is the
@@ -199,22 +217,19 @@ public final class LabelPanels {
      * already in place by the time anything is drawn and cancelling what draws the frame
      * leaves it exactly where it was.</p>
      *
-     * <p>Taken unconditionally. A layout with a model row puts it back where that row sits; a
-     * layout without one simply never does, which is how it is switched off.</p>
-     *
-     * @return the row that was taken, or null when there was none
+     * <p>The index matters as much as the row. A layout with no model row is one that has
+     * never been asked where the model should go, and the honest answer is to put it back
+     * where it was rather than to invent a place for it.</p>
      */
-    private static Either<FormattedText, TooltipComponent> takeForeignModel(
+    private static int indexOfForeignModel(
             List<Either<FormattedText, TooltipComponent>> elements) {
         for (int i = 0; i < elements.size(); i++) {
             TooltipComponent component = elements.get(i).right().orElse(null);
             if (component == null) continue;
 
-            if (component.getClass().getName().startsWith(LEGENDARY_PACKAGE)) {
-                return elements.remove(i);
-            }
+            if (component.getClass().getName().startsWith(LEGENDARY_PACKAGE)) return i;
         }
-        return null;
+        return -1;
     }
 
     /**
