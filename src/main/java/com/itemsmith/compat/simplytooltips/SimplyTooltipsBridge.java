@@ -192,13 +192,18 @@ public final class SimplyTooltipsBridge {
 
         // The lines Simply Tooltips hands over are the ones the game already gathered, which
         // means the label's own lines are in there: adding them again from LabelTooltip would
-        // print the occasion and the edition twice. Only the name is taken out, because their
-        // model draws it as the title.
-        List<Component> body = withoutName(existing, stack.getHoverName().getString());
+        // print the occasion and the edition twice. The first of them is the name, and it
+        // becomes the title rather than being matched against one -- an affixed item is
+        // renamed by Apotheosis, so the wording in the list is not always what getHoverName
+        // says, and a match that misses leaves the name in the body under a heading of its
+        // own.
+        List<Component> body = new ArrayList<>(existing);
+        String title = body.isEmpty() ? stack.getHoverName().getString()
+                : body.remove(0).getString();
 
         try {
             return constructor.newInstance(
-                    stack.getHoverName().getString(),          // title
+                    title,                                     // title, taken from the lines
                     badges,                                    // badges
                     styleValue(SimplyTooltipsTheme.borderStyle(label)),
                     List.<String>of(),                         // abilityLines: none of ours
@@ -214,28 +219,6 @@ public final class SimplyTooltipsBridge {
                     + "falling back to the plain lines.", e.toString());
             return null;
         }
-    }
-
-    /**
-     * The gathered lines with the item's name taken out, if it is in them.
-     *
-     * <p>Written defensively rather than by position: whether the list they pass starts with
-     * the name is their decision and could change between versions, and the cost of being
-     * wrong in one direction is an item whose name is printed twice inside its own tooltip.</p>
-     */
-    private static List<Component> withoutName(List<Component> lines, String name) {
-        if (lines.isEmpty()) return lines;
-
-        List<Component> kept = new ArrayList<>(lines.size());
-        boolean dropped = false;
-        for (Component line : lines) {
-            if (!dropped && line.getString().equals(name)) {
-                dropped = true;
-                continue;
-            }
-            kept.add(line);
-        }
-        return kept;
     }
 
     /** Their nineteen colour channels plus the shadow flag, from the item's accent. */

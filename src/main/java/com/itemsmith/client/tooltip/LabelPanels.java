@@ -86,15 +86,17 @@ public final class LabelPanels {
         if (elements.isEmpty()) return;
 
         int accent = label.color();
-        Component title = stack.getHoverName();
         List<Component> badges = LabelFacts.of(stack, label).badges(label);
 
-        // The name is redrawn by whichever row the layout gives it, so the game's own copy
-        // has to go. Found by what it says rather than by its position: Legendary Tooltips
-        // puts a spinning item model in front of it, and the old check -- element zero, and
-        // only if it is text -- then quietly matched nothing and left the name to be drawn
-        // twice, once by the game and once by us.
-        if (layout.namesItem() && host.redrawsName()) removeName(elements, stack.getHoverName());
+        // The name is redrawn by whichever row the layout gives it, so the game's own copy has
+        // to go -- and the copy that goes is the one that gets drawn. Taking the line and
+        // showing it is the only arrangement in which the name cannot appear twice, whatever
+        // any other mod has done to it.
+        Component title = stack.getHoverName();
+        if (layout.namesItem() && host.redrawsName()) {
+            Component taken = takeName(elements, title);
+            if (taken != null) title = taken;
+        }
 
         List<Either<FormattedText, TooltipComponent>> prologue = new ArrayList<>();
         boolean first = true;
@@ -114,28 +116,49 @@ public final class LabelPanels {
     }
 
     /**
-     * Takes the game's own name line out, wherever another mod has pushed it to.
+     * Takes the item's name line out of the list and hands it back to be drawn.
      *
-     * <p>Every copy near the top, not just the first. A tooltip carrying the item's name twice
-     * before Itemsmith has drawn anything is already wrong, and removing one of the two leaves
-     * exactly the duplicate this exists to prevent -- which is what it did.</p>
+     * <p>Two passes, because the name is not always the name. An affixed item is renamed by
+     * Apotheosis, and other mods prefix or recolour the title, so matching on what
+     * {@code getHoverName} returns finds nothing and leaves the line in place -- which is
+     * precisely how the panel came to draw a second, differently worded copy beneath the
+     * first. So: the exact wording first, and failing that the first line of text near the
+     * top, which is where the game always puts the name and where only pictures inserted by
+     * other mods can come before it.</p>
      *
-     * <p>Only the first few entries are searched. Lore can repeat a name, and a tooltip that
-     * loses a line of the item's story because it happened to match the title is a worse
-     * failure than the one being fixed.</p>
+     * @return the line that was removed, or null when there was nothing to take
      */
-    private static void removeName(List<Either<FormattedText, TooltipComponent>> elements,
-                                   Component name) {
+    private static Component takeName(List<Either<FormattedText, TooltipComponent>> elements,
+                                      Component name) {
         String plain = name.getString();
+        int reach = Math.min(elements.size(), NAME_SEARCH_DEPTH);
 
-        for (int i = Math.min(elements.size(), NAME_SEARCH_DEPTH) - 1; i >= 0; i--) {
+        for (int i = 0; i < reach; i++) {
             FormattedText text = elements.get(i).left().orElse(null);
-            if (text != null && plain.equals(text.getString())) elements.remove(i);
+            if (text != null && plain.equals(text.getString())) return remove(elements, i);
         }
+
+        for (int i = 0; i < reach; i++) {
+            if (elements.get(i).left().isPresent()) return remove(elements, i);
+        }
+        return null;
     }
 
-    /** How far down the list the item's own name may have been pushed by another mod. */
-    private static final int NAME_SEARCH_DEPTH = 4;
+    /** Removes one element and returns it as a component, when that is what it is. */
+    private static Component remove(List<Either<FormattedText, TooltipComponent>> elements,
+                                    int index) {
+        FormattedText text = elements.remove(index).left().orElse(null);
+        return text instanceof Component component ? component : null;
+    }
+
+    /**
+     * How far down the list the item's own name may have been pushed by another mod.
+     *
+     * <p>Two, for the fallback pass in particular: a mod may put a picture in front of the
+     * name, and Legendary Tooltips does, but nothing puts three lines of text above it. A
+     * deeper search would start eating lore.</p>
+     */
+    private static final int NAME_SEARCH_DEPTH = 2;
 
     /** A tag row with no tags would still take its height, leaving a hole in the panel. */
     private static boolean skip(PanelLayout.Block block, List<Component> badges) {
