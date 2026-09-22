@@ -110,15 +110,17 @@ public final class LabelPanels {
         Either<FormattedText, TooltipComponent> model =
                 modelAt < 0 ? null : elements.remove(modelAt);
 
-        // A layout that names a model row decides where it goes. One that does not -- every
-        // layout saved before the row existed -- gets the placement it had yesterday: left
-        // where that mod put it, unless Itemsmith is drawing a head of its own, which is the
-        // one arrangement that would show two.
+        // A hand-arranged layout is answerable for every row it has and every row it has
+        // not: if it does not ask for the model, the model does not appear, which is how the
+        // row is switched off. A preset has never been asked, so it keeps the placement that
+        // mod chose -- unless Itemsmith draws a head of its own, the one arrangement that
+        // would show two.
+        boolean authored = label.layout() != null;
         boolean placed = layout.rows().stream()
                 .anyMatch(block -> block.kind() == PanelLayout.Kind.MODEL);
 
         if (model != null && !placed) {
-            if (host.redrawsName()) {
+            if (authored || host.redrawsName()) {
                 model = null;
             } else {
                 elements.add(Math.min(modelAt, elements.size()), model);

@@ -130,6 +130,33 @@ public final class TooltipTab implements EditorTab {
     }
 
     /**
+     * Puts the other mod's model row into the stack the first time this tab is opened.
+     *
+     * <p>Without it there is nothing to drag. The model arrives from Legendary Tooltips
+     * already placed, and a row that exists but cannot be seen in the list is a row nobody can
+     * move or remove -- which was the complaint. Seeded at the top, because that is where that
+     * mod puts it, so seeding changes nothing about how the item looks.</p>
+     *
+     * <p>Only once, and only where something draws a model. After that the layout is the
+     * staff member's: dragging it moves the model, deleting it takes the model away.</p>
+     */
+    private static void seedModelRow(EditorState state) {
+        if (!com.itemsmith.compat.TooltipHosts.legendaryReady()) return;
+
+        ItemLabel label = state.label();
+        if (label == null || !label.panel().decorated()) return;
+
+        PanelLayout current = label.panel();
+        boolean already = current.rows().stream()
+                .anyMatch(block -> block.kind() == PanelLayout.Kind.MODEL);
+        if (already) return;
+
+        List<PanelLayout.Block> rows = new ArrayList<>(current.rows());
+        rows.add(0, PanelLayout.Block.model());
+        state.labelOrNew().layout(current.withRows(rows, current.bodyIndex() + 1));
+    }
+
+    /**
      * Writes a changed layout back.
      *
      * <p>Editing a preset turns it into a layout of the item's own, which is the moment the
@@ -152,6 +179,8 @@ public final class TooltipTab implements EditorTab {
         rightWidth = width - GAP - leftWidth;
         leftX = x;
         rightX = x + leftWidth + GAP;
+
+        seedModelRow(state);
 
         layoutPresets(screen, state, y, editable);
         layoutLines(screen, state, editable);
