@@ -24,17 +24,6 @@ public interface EditorTab {
     String requiredNode();
 
     /**
-     * A chance to settle the state before anything is measured.
-     *
-     * <p>For the one thing a tab may legitimately change on its own: a row that has to exist
-     * before it can be arranged. Doing it in {@code layout} instead left the height already
-     * measured for one row fewer, so the pane came out short and the list sat wrong until
-     * something else forced a second pass.</p>
-     */
-    default void prepare(EditorState state) {
-    }
-
-    /**
      * Height this tab needs to show everything at the given width.
      *
      * <p>The screen compares it to the space actually available and scrolls the difference.

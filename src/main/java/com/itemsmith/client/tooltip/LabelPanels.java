@@ -100,41 +100,17 @@ public final class LabelPanels {
         Either<FormattedText, TooltipComponent> model =
                 modelAt < 0 ? null : elements.remove(modelAt);
 
-        // A hand-arranged layout is answerable for every row it has and every row it has
-        // not: if it does not ask for the model, the model does not appear, which is how the
-        // row is switched off. A preset has never been asked, so it keeps the placement that
-        // mod chose -- unless Itemsmith draws a head of its own, the one arrangement that
-        // would show two.
-        boolean authored = label.layout() != null;
-        boolean placed = layout.rows().stream()
-                .anyMatch(block -> block.kind() == PanelLayout.Kind.MODEL);
+        // The head row shows whichever picture the window's owner draws. Handed to that
+        // mod, it shows the turning model taken above; kept by Itemsmith, it shows the item as
+        // this renderer draws it. One row either way, so there is never a second head to
+        // disagree with the first about whose name it is.
+        boolean theirPicture = host == TooltipHost.LEGENDARY_TOOLTIPS && model != null;
 
-        if (model != null && !placed) {
-            if (authored || host.redrawsName()) {
-                model = null;
-            } else {
-                elements.add(Math.min(modelAt, elements.size()), model);
-                model = null;
-            }
-        }
-
-        // Which row is the head, decided once. A model row is a head: it carries the picture
-        // and the name beside it, exactly as the mod that draws it does. So when a layout has
-        // one, Itemsmith's own head rows stand down -- otherwise both claim the name and
-        // whichever loses is left holding a blank row eighteen pixels tall.
-        boolean modelIsHead = model != null;
-        boolean ourHead = host.redrawsName() && !modelIsHead;
-
-        // The name is drawn by whichever row is the head, and the copy that is drawn is the
-        // one taken out of the list. Taking it is the only arrangement in which the name
-        // cannot appear twice, whatever any other mod has done to it.
+        // The name is drawn by the head row, and the copy drawn is the one taken out of the
+        // list. Taking it is the only arrangement in which the name cannot appear twice,
+        // whatever any other mod has done to it.
         Component title = stack.getHoverName();
-        Either<FormattedText, TooltipComponent> travellingName = null;
-
-        if (modelIsHead) {
-            Component beside = takeName(elements, title);
-            if (beside != null) travellingName = Either.left(beside);
-        } else if (layout.namesItem() && ourHead) {
+        if (layout.namesItem() && host.redrawsName()) {
             Component taken = takeName(elements, title);
             if (taken != null) title = taken;
         }
@@ -147,12 +123,11 @@ public final class LabelPanels {
         List<Either<FormattedText, TooltipComponent>> prologue = new ArrayList<>();
         boolean first = true;
         for (PanelLayout.Block block : layout.prologue()) {
-            if (skip(block, badges, ourHead)) continue;
-            if (block.kind() == PanelLayout.Kind.MODEL) {
-                addModelBlock(prologue, model, travellingName, layout, accent, stack, badges,
-                        width);
-                model = null;
-                travellingName = null;
+            if (skip(block, badges)) continue;
+            if (theirPicture && showsPicture(block)) {
+                addTheirHead(prologue, model, layout, accent, stack, title, badges, width);
+                theirPicture = false;
+                first = false;
                 continue;
             }
 
@@ -163,12 +138,10 @@ public final class LabelPanels {
         elements.addAll(0, prologue);
 
         for (PanelLayout.Block block : layout.epilogue()) {
-            if (skip(block, badges, ourHead)) continue;
-            if (block.kind() == PanelLayout.Kind.MODEL) {
-                addModelBlock(elements, model, travellingName, layout, accent, stack, badges,
-                        width);
-                model = null;
-                travellingName = null;
+            if (skip(block, badges)) continue;
+            if (theirPicture && showsPicture(block)) {
+                addTheirHead(elements, model, layout, accent, stack, title, badges, width);
+                theirPicture = false;
                 continue;
             }
 
@@ -236,33 +209,21 @@ public final class LabelPanels {
     private static final int FOREIGN_MODEL_WIDTH = 22 + 6;
 
     /**
-     * The model, the room it needs and the name, in that order, as one block.
+     * The head row, drawn with the other mod's turning model in place of Itemsmith's icon.
      *
-     * <p>This is what makes the row behave like a thing rather than like two: dragged
-     * anywhere in the stack, the picture and the name arrive together with the picture's
-     * overflow paid for, and nothing underneath is drawn over.</p>
+     * <p>Two entries: their component, which asks the layout for four pixels and draws
+     * twenty-two, and a name row of Itemsmith's own ranged past it and standing as tall as it.
+     * Between them they occupy exactly the room the picture needs, which is what lets the head
+     * sit anywhere in the stack instead of only at the top.</p>
      */
-    private static void addModelBlock(List<Either<FormattedText, TooltipComponent>> into,
-                                      Either<FormattedText, TooltipComponent> model,
-                                      Either<FormattedText, TooltipComponent> name,
-                                      PanelLayout layout, int accent, ItemStack stack,
-                                      List<Component> badges, int width) {
-        if (model == null) {
-            if (name != null) into.add(name);
-            return;
-        }
-
-
+    private static void addTheirHead(List<Either<FormattedText, TooltipComponent>> into,
+                                     Either<FormattedText, TooltipComponent> model,
+                                     PanelLayout layout, int accent, ItemStack stack,
+                                     Component title, List<Component> badges, int width) {
         into.add(model);
-
-        // The name goes in a row of Itemsmith's own, ranged past the picture and standing as
-        // tall as it: side by side, which is how that mod draws the pair at the top of a
-        // tooltip and what makes this read as one thing when it is dragged elsewhere.
-        Component beside = name == null ? null : name.left().map(Component.class::cast).orElse(null);
         into.add(Either.right(new PanelPiece(
                 PanelLayout.Block.nameBeside(FOREIGN_MODEL_WIDTH),
-                layout, accent, false, stack,
-                beside == null ? Component.empty() : beside, badges, width)));
+                layout, accent, false, stack, title, badges, width)));
     }
 
     /**
@@ -335,18 +296,14 @@ public final class LabelPanels {
      * name: keeping it is how an item ends up with two of each, which no amount of care
      * further down can undo.</p>
      */
-    private static boolean skip(PanelLayout.Block block, List<Component> badges,
-                                boolean ourHead) {
-        if (block.kind() == PanelLayout.Kind.BADGES && badges.isEmpty()) return true;
+    private static boolean skip(PanelLayout.Block block, List<Component> badges) {
+        return block.kind() == PanelLayout.Kind.BADGES && badges.isEmpty();
+    }
 
-        // A model row is never skipped here. Whether it draws anything depends on there being
-        // a model to put back, which is decided where it is placed.
-        if (block.kind() == PanelLayout.Kind.MODEL) return false;
-
-        return !ourHead && switch (block.kind()) {
-            case ICON_NAME, ICON, NAME -> true;
-            default -> false;
-        };
+    /** Whether this row shows the item, and so is the row a foreign model belongs in. */
+    private static boolean showsPicture(PanelLayout.Block block) {
+        return block.kind() == PanelLayout.Kind.ICON_NAME
+                || block.kind() == PanelLayout.Kind.ICON;
     }
 
 }

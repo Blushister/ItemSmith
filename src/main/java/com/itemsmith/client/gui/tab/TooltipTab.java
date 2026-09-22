@@ -83,14 +83,6 @@ public final class TooltipTab implements EditorTab {
     private int resetY;
     private int previewCaptionY;
 
-    /**
-     * Whether the other mod's model row has been offered to this item yet.
-     *
-     * <p>Once per editor, not once per layout pass. Seeding on every pass put the row back
-     * the instant it was deleted, which made it look nailed down.</p>
-     */
-    private boolean modelRowSeeded;
-
     /** The list entry being dragged, in list positions, or -1 when nothing is. */
     private int dragging = -1;
 
@@ -135,41 +127,6 @@ public final class TooltipTab implements EditorTab {
         ItemLabel label = state.label();
         return label == null ? com.itemsmith.visual.PanelPresets.of(ItemLabel.Theme.NONE)
                 : label.panel();
-    }
-
-    /**
-     * Puts the other mod's model row into the stack the first time this tab is opened.
-     *
-     * <p>Without it there is nothing to drag. The model arrives from Legendary Tooltips
-     * already placed, and a row that exists but cannot be seen in the list is a row nobody can
-     * move or remove -- which was the complaint. Seeded at the top, because that is where that
-     * mod puts it, so seeding changes nothing about how the item looks.</p>
-     *
-     * <p>Only once, and only where something draws a model. After that the layout is the
-     * staff member's: dragging it moves the model, deleting it takes the model away.</p>
-     */
-    @Override
-    public void prepare(EditorState state) {
-        seedModelRow(state);
-    }
-
-    private void seedModelRow(EditorState state) {
-        if (modelRowSeeded) return;
-        modelRowSeeded = true;
-
-        if (!com.itemsmith.compat.TooltipHosts.legendaryReady()) return;
-
-        ItemLabel label = state.label();
-        if (label == null || !label.panel().decorated()) return;
-
-        PanelLayout current = label.panel();
-        boolean already = current.rows().stream()
-                .anyMatch(block -> block.kind() == PanelLayout.Kind.MODEL);
-        if (already) return;
-
-        List<PanelLayout.Block> rows = new ArrayList<>(current.rows());
-        rows.add(0, PanelLayout.Block.model());
-        state.labelOrNew().layout(current.withRows(rows, current.bodyIndex() + 1));
     }
 
     /**
@@ -399,18 +356,9 @@ public final class TooltipTab implements EditorTab {
         addCaptionY = listY + rowCount * (STACK_ROW + 2) + GAP;
         int addY = addCaptionY + CAPTION_H;
 
-        // The model row is only offered where something is going to draw one. A button for
-        // a row that can never appear is a row somebody spends a minute positioning.
-        List<PanelLayout.Kind> offered = new ArrayList<>(List.of(
-                PanelLayout.Kind.ICON_NAME, PanelLayout.Kind.NAME, PanelLayout.Kind.ICON,
-                PanelLayout.Kind.BADGES, PanelLayout.Kind.RULE, PanelLayout.Kind.GAP,
-                PanelLayout.Kind.FOOT));
-
-        if (com.itemsmith.compat.TooltipHosts.legendaryReady()) {
-            offered.add(PanelLayout.Kind.MODEL);
-        }
-
-        PanelLayout.Kind[] addable = offered.toArray(new PanelLayout.Kind[0]);
+        PanelLayout.Kind[] addable = {PanelLayout.Kind.ICON_NAME, PanelLayout.Kind.NAME,
+                PanelLayout.Kind.ICON, PanelLayout.Kind.BADGES, PanelLayout.Kind.RULE,
+                PanelLayout.Kind.GAP, PanelLayout.Kind.FOOT};
         int cellW = (rightWidth - 3 * 2) / 4;
 
         for (int i = 0; i < addable.length; i++) {
@@ -593,7 +541,6 @@ public final class TooltipTab implements EditorTab {
             case RULE -> PanelLayout.Block.rule(PanelLayout.Rule.THIN);
             case GAP -> PanelLayout.Block.gap(3);
             case FOOT -> PanelLayout.Block.foot();
-            case MODEL -> PanelLayout.Block.model();
         };
     }
 

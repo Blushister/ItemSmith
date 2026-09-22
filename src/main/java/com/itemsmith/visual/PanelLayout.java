@@ -44,12 +44,12 @@ public record PanelLayout(int width, float tint, Corner corner,
     /**
      * What a row of the stack is.
      *
-     * <p>{@link #MODEL} is the odd one: Itemsmith does not draw it. It is the turning item
-     * model another tooltip mod contributes, moved to wherever the layout asks for it. A row
-     * for something somebody else draws is still a row -- it has a place in the order, and
-     * that is the whole of what this editor arranges.</p>
+     * <p>A row that shows a picture shows whichever picture the window's owner draws: the item
+     * as Itemsmith renders it, or the turning model of the mod the item was handed to. There
+     * is no separate row for the second, because two head rows competing over one name is
+     * what every arrangement of them turned into.</p>
      */
-    public enum Kind { ICON_NAME, NAME, ICON, BADGES, RULE, GAP, FOOT, MODEL }
+    public enum Kind { ICON_NAME, NAME, ICON, BADGES, RULE, GAP, FOOT }
 
     // A layout arrives from another client's editor, so every bound is enforced on read
     // rather than trusted. A panel six hundred pixels wide is a panel that covers the screen
@@ -116,11 +116,6 @@ public record PanelLayout(int width, float tint, Corner corner,
             return new Block(Kind.FOOT, Align.LEFT, null, null, 0);
         }
 
-        /** The turning item model another tooltip mod draws, placed where this row sits. */
-        public static Block model() {
-            return new Block(Kind.MODEL, Align.CENTRE, null, null, 0);
-        }
-
         /** A row of the same kind with its own option advanced by one. */
         public Block cycleVariant() {
             return switch (kind) {
@@ -134,8 +129,7 @@ public record PanelLayout(int width, float tint, Corner corner,
         /** A row of the same kind ranged one step further across the panel. */
         public Block cycleAlign() {
             return switch (kind) {
-                // The model is placed by the mod that draws it, which centres it.
-                case RULE, GAP, FOOT, MODEL -> this;
+                case RULE, GAP, FOOT -> this;
                 default -> new Block(kind, next(Align.values(), align), rule, frame, size);
             };
         }
@@ -176,6 +170,11 @@ public record PanelLayout(int width, float tint, Corner corner,
         }
 
         static Block fromTag(CompoundTag tag) {
+            // A row kind that briefly existed on its own. An item saved with one is read as
+            // the head row it has since been folded into, so nothing built while it existed
+            // comes back short a row.
+            if ("MODEL".equals(tag.getString("k"))) return iconName(Frame.BRACKET, Align.LEFT);
+
             Kind kind = read(Kind.values(), tag.getString("k"));
             if (kind == null) return null;
 

@@ -71,24 +71,23 @@ class TooltipHostTest {
      * produced a frame inside a frame.
      */
     /**
-     * Legendary Tooltips draws a picture and leaves the game's name line under it, so a panel
-     * that adds its own head comes out with two of each. It keeps the rules, the tags and the
-     * foot; it gives up the one row that mod was always going to draw.
+     * Legendary Tooltips takes the window and contributes a turning item model, which the
+     * head row shows in place of Itemsmith's own icon. The picture changes hands; the row
+     * does not, which is what stops a second head appearing to argue about the name.
      */
     @Test
-    @DisplayName("Legendary Tooltips takes the window and the head, but not the rows")
-    void legendaryTakesTheFrameAndTheHead() {
+    @DisplayName("Legendary Tooltips takes the window but leaves the rows")
+    void legendaryTakesOnlyTheWindow() {
         assertFalse(TooltipHost.LEGENDARY_TOOLTIPS.drawsOwnPanel());
         assertTrue(TooltipHost.LEGENDARY_TOOLTIPS.buildsRows());
-        assertFalse(TooltipHost.LEGENDARY_TOOLTIPS.redrawsName());
+        assertTrue(TooltipHost.LEGENDARY_TOOLTIPS.redrawsName());
     }
 
     @Test
-    @DisplayName("only Itemsmith's own renderer draws the head")
-    void oneHeadPerTooltip() {
-        assertTrue(TooltipHost.ITEMSMITH.redrawsName());
+    @DisplayName("Simply Tooltips draws the whole window, head included")
+    void simplyDrawsEverything() {
+        assertFalse(TooltipHost.SIMPLY_TOOLTIPS.buildsRows());
         assertFalse(TooltipHost.SIMPLY_TOOLTIPS.redrawsName());
-        assertFalse(TooltipHost.LEGENDARY_TOOLTIPS.redrawsName());
     }
 
     @Test
@@ -101,20 +100,16 @@ class TooltipHostTest {
 
     /**
      * Removing the name while somebody else owns the head leaves an item with no name at all,
-     * which is worse than the duplicate this whole class exists to prevent. The panel only
-     * ever takes the line out when this says it will draw one, so the two answers being the
-     * same question is the guarantee.
+     * which is worse than the duplicate this whole class exists to prevent. The panel takes
+     * the line out exactly when this says it will draw one, so the two answers being the same
+     * question is the guarantee -- and the head is a row, so it follows the rows.
      */
     @Test
-    @DisplayName("nobody draws a head without owning the window it sits in")
-    void theHeadBelongsToTheOwner() {
+    @DisplayName("the head goes with the rows, always")
+    void theHeadIsOneOfTheRows() {
         for (TooltipHost host : TooltipHost.values()) {
-            if (!host.redrawsName()) continue;
-
-            assertTrue(host.drawsOwnPanel(),
-                    host + " draws the head, so it must own the window around it");
-            assertTrue(host.buildsRows(),
-                    host + " draws the head, so it must build the rows under it");
+            assertEquals(host.buildsRows(), host.redrawsName(),
+                    host + " must draw the head exactly when it builds the rows");
         }
     }
 

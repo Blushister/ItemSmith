@@ -194,33 +194,42 @@ class PanelLayoutTest {
         assertTrue((panel.borderEnd(accent) & 0xFFFFFF) < (accent & 0xFFFFFF));
     }
 
-    // -- the row another mod draws ---------------------------------------------
+    // -- the row kind that was folded away -------------------------------------
 
     /**
-     * A model row holds a place in the order for something Itemsmith does not draw. It must
-     * survive being saved and read back like any other row, because an item built on a pack
-     * that has that mod travels to packs that do not.
+     * A model row briefly existed on its own, before it became clear that a head row and a
+     * model row are the same row wearing different pictures. Items were saved with one, and
+     * they have to open with a head rather than one row short of a panel.
      */
     @Test
-    @DisplayName("a model row survives the round trip")
-    void modelRowRoundTrips() {
-        PanelLayout built = new PanelLayout(180, 0.1F, PanelLayout.Corner.BRACKET,
-                List.of(PanelLayout.Block.model(), PanelLayout.Block.rule(PanelLayout.Rule.THIN)),
-                List.of(PanelLayout.Block.foot()));
+    @DisplayName("a layout saved with the old model row opens with a head row")
+    void theOldModelRowBecomesAHead() {
+        CompoundTag saved = new PanelLayout(180, 0.1F, PanelLayout.Corner.BRACKET,
+                List.of(PanelLayout.Block.rule(PanelLayout.Rule.THIN)),
+                List.of(PanelLayout.Block.foot())).toTag();
 
-        PanelLayout read = PanelLayout.fromTag(built.toTag());
+        CompoundTag model = new CompoundTag();
+        model.putString("k", "MODEL");
+        model.putString("a", "CENTRE");
+        saved.getList("p", 10).add(0, model);
 
-        assertEquals(PanelLayout.Kind.MODEL, read.prologue().get(0).kind());
-        assertEquals(built.rows().size(), read.rows().size());
+        PanelLayout read = PanelLayout.fromTag(saved);
+
+        assertEquals(PanelLayout.Kind.ICON_NAME, read.prologue().get(0).kind());
+        assertTrue(read.namesItem(), "the panel names the item again");
+        assertEquals(3, read.rows().size(), "no row was lost on the way in");
     }
 
-    /** Its placement is the mod's own; the editor offers no alignment it would not honour. */
     @Test
-    @DisplayName("a model row has no alignment of its own to cycle")
-    void modelRowKeepsItsPlacement() {
-        PanelLayout.Block model = PanelLayout.Block.model();
+    @DisplayName("a row kind from a future version is dropped, not guessed at")
+    void unknownKindsAreDropped() {
+        CompoundTag saved = new PanelLayout(180, 0.1F, PanelLayout.Corner.NONE,
+                List.of(PanelLayout.Block.rule(PanelLayout.Rule.THIN)), List.of()).toTag();
 
-        assertEquals(model, model.cycleAlign());
-        assertEquals(model, model.cycleVariant());
+        CompoundTag strange = new CompoundTag();
+        strange.putString("k", "SOMETHING_LATER");
+        saved.getList("p", 10).add(strange);
+
+        assertEquals(1, PanelLayout.fromTag(saved).rows().size());
     }
 }
