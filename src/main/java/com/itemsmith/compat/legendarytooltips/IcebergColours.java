@@ -24,8 +24,8 @@ import java.lang.reflect.Proxy;
  * a supported way in, and it is the same one Legendary Tooltips itself uses.</p>
  *
  * <p>Registered late, on the first tooltip, so that this listener runs after the ones every
- * mod added while loading. Itemsmith answers only for items it dressed and returns nothing for
- * everything else, which leaves every other tooltip on the server exactly as it was.</p>
+ * mod added while loading. For an item Itemsmith never dressed it hands back the colours it
+ * was given, unchanged, which leaves every other tooltip on the server exactly as it was.</p>
  */
 @OnlyIn(Dist.CLIENT)
 public final class IcebergColours {
@@ -65,23 +65,50 @@ public final class IcebergColours {
         return true;
     }
 
-    /** Answers the one question the interface asks, and nothing else. */
+    /**
+     * Answers the one question the interface asks, and nothing else.
+     *
+     * <p>The event is a chain: Iceberg builds a result from the tooltip's own colours, passes
+     * it through every listener in turn, and applies what the last one hands back. So a
+     * listener with nothing to say returns the four numbers it was given -- which both keeps
+     * whatever Legendary Tooltips decided a moment earlier and, unlike returning null, does
+     * not leave the next link holding nothing. Null was dereferenced on the very next
+     * tooltip.</p>
+     */
     private static final class Handler implements InvocationHandler {
+
+        /** Where the running colours sit in their signature, after stack, graphics, x, y, font. */
+        private static final int FIRST_COLOUR = 5;
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
-            if (!"onColor".equals(method.getName()) || args == null || args.length == 0) {
+            if (!"onColor".equals(method.getName())) {
                 return switch (method.getName()) {
-                    case "equals" -> proxy == args[0];
+                    case "equals" -> args != null && args.length == 1 && proxy == args[0];
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "toString" -> "Itemsmith tooltip colours";
                     default -> null;
                 };
             }
 
-            // Null is how a listener says "no opinion", so every tooltip that is not ours is
-            // left to whoever else wants it.
-            return args[0] instanceof ItemStack stack ? colours(stack) : null;
+            Object unchanged = passThrough(args);
+            if (args == null || args.length <= FIRST_COLOUR + 3) return unchanged;
+            if (!(args[0] instanceof ItemStack stack)) return unchanged;
+
+            Object ours = colours(stack);
+            return ours != null ? ours : unchanged;
+        }
+
+        /** The colours as they arrived, which is this listener saying it has no opinion. */
+        private static Object passThrough(Object[] args) {
+            if (args == null || args.length <= FIRST_COLOUR + 3) return null;
+
+            return result(asInt(args[FIRST_COLOUR]), asInt(args[FIRST_COLOUR + 1]),
+                    asInt(args[FIRST_COLOUR + 2]), asInt(args[FIRST_COLOUR + 3]));
+        }
+
+        private static int asInt(Object value) {
+            return value instanceof Integer number ? number : 0;
         }
     }
 
