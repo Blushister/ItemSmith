@@ -128,6 +128,15 @@ public final class LabelPanels {
             }
         }
 
+        // When another mod draws the head, the name is that head's other half: moving the
+        // picture and leaving the name at the top of the window splits one thing in two. So
+        // it travels with the model row, and is put back beside it.
+        Either<FormattedText, TooltipComponent> travellingName = null;
+        if (model != null && placed && !host.redrawsName()) {
+            Component beside = takeName(elements, title);
+            if (beside != null) travellingName = Either.left(beside);
+        }
+
         // Measured before a single row is added, and from everything already in the list:
         // a panel drawn at its preset's width inside a wider window puts its corner marks and
         // its foot in the middle of the tooltip instead of on its edge.
@@ -139,7 +148,9 @@ public final class LabelPanels {
             if (skip(block, badges, host)) continue;
             if (block.kind() == PanelLayout.Kind.MODEL) {
                 if (model != null) prologue.add(model);
+                if (travellingName != null) prologue.add(travellingName);
                 model = null;
+                travellingName = null;
                 continue;
             }
 
@@ -153,7 +164,9 @@ public final class LabelPanels {
             if (skip(block, badges, host)) continue;
             if (block.kind() == PanelLayout.Kind.MODEL) {
                 if (model != null) elements.add(model);
+                if (travellingName != null) elements.add(travellingName);
                 model = null;
+                travellingName = null;
                 continue;
             }
 

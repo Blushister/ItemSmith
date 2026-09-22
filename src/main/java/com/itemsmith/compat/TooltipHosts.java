@@ -125,6 +125,19 @@ public final class TooltipHosts {
     }
 
     /**
+     * True when Itemsmith is arranging the rows of the window being drawn.
+     *
+     * <p>Which makes another mod's idea of where the title ends wrong. Legendary Tooltips
+     * draws a separator under what it counts as the title lines, counting from the top, and
+     * a stack that has had a picture or a tag moved above the name puts that count out -- so
+     * the line lands across an attribute halfway down. It is asked to leave the separator to
+     * the panel, which is drawing its own rules anyway.</p>
+     */
+    public static boolean arrangesRows() {
+        return drawing != null;
+    }
+
+    /**
      * True when another tooltip mod must keep its frame off the window being drawn.
      *
      * <p>Which is whenever this one belongs to Itemsmith and was not handed to that mod. An
