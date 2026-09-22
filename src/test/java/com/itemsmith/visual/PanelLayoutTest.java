@@ -232,4 +232,68 @@ class PanelLayoutTest {
 
         assertEquals(1, PanelLayout.fromTag(saved).rows().size());
     }
+
+    // -- a title that can be read ----------------------------------------------
+
+    /**
+     * The accent paints the title and, dimmed, the ground beneath it. A dark one used to give
+     * a name in near-black on near-black, and nothing refused it or said so.
+     */
+    @Test
+    @DisplayName("a dark accent still leaves a title that can be read")
+    void darkAccentsAreLifted() {
+        PanelLayout panel = PanelPresets.of(ItemLabel.Theme.RELIC);
+
+        for (int accent : new int[]{0x000000, 0x101010, 0x1A0B2E, 0x2B1D0E}) {
+            int title = panel.titleColour(accent);
+            assertTrue(contrast(title, panel.background(accent)) >= 2.9F,
+                    "accent " + Integer.toHexString(accent) + " must be readable on its ground");
+        }
+    }
+
+    @Test
+    @DisplayName("an accent that already reads is left exactly as it was chosen")
+    void paleAccentsAreUntouched() {
+        PanelLayout panel = PanelPresets.of(ItemLabel.Theme.RELIC);
+
+        for (int accent : new int[]{0xD89255, 0xFFFFFF, 0x55FF55, 0x3FA9F5}) {
+            assertEquals(0xFF000000 | accent, panel.titleColour(accent),
+                    "a colour that already contrasts is the colour that was picked");
+        }
+    }
+
+    @Test
+    @DisplayName("every preset leaves every palette colour readable")
+    void everyPresetAndPalette() {
+        int[] palette = {0xD89255, 0xFFFFFF, 0xFF5555, 0xFFAA00, 0xFFFF55,
+                         0x55FF55, 0x55FFFF, 0x5555FF, 0xAA00AA, 0xFF55FF, 0x202020};
+
+        for (ItemLabel.Theme theme : ItemLabel.Theme.values()) {
+            PanelLayout panel = PanelPresets.of(theme);
+            if (!panel.decorated()) continue;
+
+            for (int accent : palette) {
+                assertTrue(contrast(panel.titleColour(accent), panel.background(accent)) >= 2.9F,
+                        theme + " with accent " + Integer.toHexString(accent));
+            }
+        }
+    }
+
+    /** The web's ratio, repeated here so the test does not trust the code it is testing. */
+    private static float contrast(int first, int second) {
+        float a = luminance(first);
+        float b = luminance(second);
+        return (Math.max(a, b) + 0.05F) / (Math.min(a, b) + 0.05F);
+    }
+
+    private static float luminance(int rgb) {
+        return 0.2126F * channel((rgb >> 16) & 0xFF)
+                + 0.7152F * channel((rgb >> 8) & 0xFF)
+                + 0.0722F * channel(rgb & 0xFF);
+    }
+
+    private static float channel(int value) {
+        float v = value / 255.0F;
+        return v <= 0.03928F ? v / 12.92F : (float) Math.pow((v + 0.055F) / 1.055F, 2.4F);
+    }
 }

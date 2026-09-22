@@ -293,6 +293,60 @@ public record PanelLayout(int width, float tint, Corner corner,
         return (top & 0xFF000000) | (r << 16) | (g << 8) | b;
     }
 
+    /**
+     * The accent, lifted until the title can be read on this panel's own ground.
+     *
+     * <p>The same colour paints both: the title at full strength and the background at a
+     * fraction of it. That is what makes a panel look like one thing, and it is also why a
+     * dark accent produced a name in near-black on near-black. Nothing refused the colour and
+     * nothing warned about it -- the tooltip simply came out with an unreadable title.</p>
+     *
+     * <p>So the title is lifted toward white until it clears a contrast ratio, and a pale
+     * accent is left exactly as chosen. The ratio is the one the web has settled on for large
+     * text; a tooltip title is large text by any measure.</p>
+     */
+    public int titleColour(int accent) {
+        int ground = background(accent);
+        int lifted = accent;
+
+        for (int step = 0; step < LIFT_STEPS && contrast(lifted, ground) < MIN_CONTRAST; step++) {
+            lifted = lift(lifted);
+        }
+        return 0xFF000000 | lifted;
+    }
+
+    /** What the web asks of large text, which a tooltip's title is by any measure. */
+    private static final float MIN_CONTRAST = 3.0F;
+
+    /** Enough steps to reach white from black; the loop stops as soon as it has cleared. */
+    private static final int LIFT_STEPS = 24;
+
+    /** One step of the accent toward white, the same step the panels use for their highlights. */
+    private static int lift(int rgb) {
+        int r = ((rgb >> 16) & 0xFF) + (255 - ((rgb >> 16) & 0xFF)) / 8 + 1;
+        int g = ((rgb >> 8) & 0xFF) + (255 - ((rgb >> 8) & 0xFF)) / 8 + 1;
+        int b = (rgb & 0xFF) + (255 - (rgb & 0xFF)) / 8 + 1;
+        return (Math.min(255, r) << 16) | (Math.min(255, g) << 8) | Math.min(255, b);
+    }
+
+    /** The ratio between two colours' relative luminance, as the web defines it. */
+    private static float contrast(int first, int second) {
+        float a = luminance(first);
+        float b = luminance(second);
+        return (Math.max(a, b) + 0.05F) / (Math.min(a, b) + 0.05F);
+    }
+
+    private static float luminance(int rgb) {
+        return 0.2126F * channel((rgb >> 16) & 0xFF)
+                + 0.7152F * channel((rgb >> 8) & 0xFF)
+                + 0.0722F * channel(rgb & 0xFF);
+    }
+
+    private static float channel(int value) {
+        float v = value / 255.0F;
+        return v <= 0.03928F ? v / 12.92F : (float) Math.pow((v + 0.055F) / 1.055F, 2.4F);
+    }
+
     public int borderStart(int accent) {
         return 0xFF000000 | accent;
     }

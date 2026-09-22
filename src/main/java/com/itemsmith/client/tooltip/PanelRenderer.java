@@ -78,15 +78,19 @@ public final class PanelRenderer implements ClientTooltipComponent {
     @Override
     public void renderImage(Font font, int x, int y, GuiGraphics graphics) {
         int accent = 0xFF000000 | piece.accent();
+
+        // The title is lifted off its own ground when the accent is too dark to read against
+        // the background that accent also paints. Every other mark keeps the colour as chosen.
+        int title = piece.layout().titleColour(piece.accent());
         int dim = shade(piece.accent(), 0.45F);
         int width = piece.width();
 
         if (piece.topEdge()) corners(graphics, x, y, width, getHeight(), accent, true);
 
         switch (piece.block().kind()) {
-            case ICON_NAME -> iconName(font, graphics, x, y, width, accent, dim);
+            case ICON_NAME -> iconName(font, graphics, x, y, width, accent, dim, title);
             case ICON -> icon(graphics, x, y, width, accent, dim);
-            case NAME -> name(font, graphics, x, y, width, accent);
+            case NAME -> name(font, graphics, x, y, width, title);
             case BADGES -> badges(font, graphics, x, y, width, accent, dim);
             case RULE -> rule(graphics, x, y, width, accent, dim);
             case GAP -> {
@@ -96,7 +100,7 @@ public final class PanelRenderer implements ClientTooltipComponent {
     }
 
     private void iconName(Font font, GuiGraphics graphics, int x, int y, int width,
-                          int accent, int dim) {
+                          int accent, int dim, int title) {
         boolean rightHand = piece.block().align() == Align.RIGHT;
         int iconX = rightHand ? x + width - SLOT : x;
 
@@ -105,7 +109,7 @@ public final class PanelRenderer implements ClientTooltipComponent {
 
         int textX = rightHand ? x : x + SLOT + 8;
         graphics.drawString(font, piece.title(), textX, y + (getHeight() - font.lineHeight) / 2,
-                accent, true);
+                title, true);
     }
 
     private void icon(GuiGraphics graphics, int x, int y, int width, int accent, int dim) {
@@ -114,7 +118,7 @@ public final class PanelRenderer implements ClientTooltipComponent {
         graphics.renderItem(piece.icon(), iconX + INSET, y + INSET);
     }
 
-    private void name(Font font, GuiGraphics graphics, int x, int y, int width, int accent) {
+    private void name(Font font, GuiGraphics graphics, int x, int y, int width, int title) {
         int indent = piece.block().size();
 
         // Ranged left past whatever sits beside it, or laid out across the panel as usual.
@@ -123,7 +127,7 @@ public final class PanelRenderer implements ClientTooltipComponent {
                 : align(piece.block().align(), x, width, font.width(piece.title()));
 
         int textY = indent > 0 ? y + (BESIDE - font.lineHeight) / 2 : y + 2;
-        graphics.drawString(font, piece.title(), textX, textY, accent, true);
+        graphics.drawString(font, piece.title(), textX, textY, title, true);
     }
 
     private void badges(Font font, GuiGraphics graphics, int x, int y, int width,
