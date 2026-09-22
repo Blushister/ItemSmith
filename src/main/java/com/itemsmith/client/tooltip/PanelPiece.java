@@ -17,9 +17,14 @@ import java.util.List;
  *
  * <p>The top corner marks ride on whichever row happens to be first, because a component only
  * knows where it sits, not where the window starts. {@code topEdge} is how it is told.</p>
+ *
+ * <p>{@code width} is the width of the window this row will be drawn in, which is not the
+ * width its preset asked for. A tooltip is as wide as its widest line, and another mod's row
+ * can be wider than any preset -- so the number is measured when the tooltip is gathered and
+ * carried here, because by the time a component draws, it can no longer find out.</p>
  */
 public record PanelPiece(PanelLayout.Block block, PanelLayout layout, int accent, boolean topEdge,
-                         ItemStack icon, Component title, List<Component> badges)
+                         ItemStack icon, Component title, List<Component> badges, int width)
         implements TooltipComponent {
 
     public PanelPiece {

@@ -46,7 +46,7 @@ public final class PanelRenderer implements ClientTooltipComponent {
 
     @Override
     public int getWidth(Font font) {
-        return piece.layout().width();
+        return piece.width();
     }
 
     @Override
@@ -68,7 +68,7 @@ public final class PanelRenderer implements ClientTooltipComponent {
     public void renderImage(Font font, int x, int y, GuiGraphics graphics) {
         int accent = 0xFF000000 | piece.accent();
         int dim = shade(piece.accent(), 0.45F);
-        int width = piece.layout().width();
+        int width = piece.width();
 
         if (piece.topEdge()) corners(graphics, x, y, width, getHeight(), accent, true);
 

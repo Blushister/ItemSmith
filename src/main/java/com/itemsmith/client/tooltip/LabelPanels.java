@@ -8,6 +8,8 @@ import com.itemsmith.visual.ItemLabel;
 import com.itemsmith.visual.PanelLayout;
 import com.itemsmith.visual.LabelStorage;
 import com.mojang.datafixers.util.Either;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
@@ -98,12 +100,17 @@ public final class LabelPanels {
             if (taken != null) title = taken;
         }
 
+        // Measured before a single row is added, and from everything already in the list:
+        // a panel drawn at its preset's width inside a wider window puts its corner marks and
+        // its foot in the middle of the tooltip instead of on its edge.
+        int width = widthOf(elements, layout.width());
+
         List<Either<FormattedText, TooltipComponent>> prologue = new ArrayList<>();
         boolean first = true;
         for (PanelLayout.Block block : layout.prologue()) {
             if (skip(block, badges, host)) continue;
             prologue.add(Either.right(
-                    new PanelPiece(block, layout, accent, first, stack, title, badges)));
+                    new PanelPiece(block, layout, accent, first, stack, title, badges, width)));
             first = false;
         }
         elements.addAll(0, prologue);
@@ -111,7 +118,7 @@ public final class LabelPanels {
         for (PanelLayout.Block block : layout.epilogue()) {
             if (skip(block, badges, host)) continue;
             elements.add(Either.right(
-                    new PanelPiece(block, layout, accent, false, stack, title, badges)));
+                    new PanelPiece(block, layout, accent, false, stack, title, badges, width)));
         }
     }
 
@@ -159,6 +166,44 @@ public final class LabelPanels {
      * deeper search would start eating lore.</p>
      */
     private static final int NAME_SEARCH_DEPTH = 2;
+
+    /**
+     * How wide this tooltip is going to be.
+     *
+     * <p>The same sum the game is about to do: a tooltip takes the width of its widest line.
+     * Doing it here rather than trusting the preset's number is what puts the panel's edge on
+     * the window's edge when another mod contributes something wider -- Apotheosis' row of
+     * sockets, most often.</p>
+     *
+     * <p>Anything that cannot be measured is skipped rather than guessed at. Coming out too
+     * narrow draws the panel inside the window, which is the fault being fixed; too wide would
+     * draw it outside, which is worse.</p>
+     */
+    private static int widthOf(List<Either<FormattedText, TooltipComponent>> elements,
+                               int atLeast) {
+        Font font = net.minecraft.client.Minecraft.getInstance().font;
+        int widest = atLeast;
+
+        for (Either<FormattedText, TooltipComponent> element : elements) {
+            FormattedText text = element.left().orElse(null);
+            if (text != null) {
+                widest = Math.max(widest, font.width(text));
+                continue;
+            }
+
+            TooltipComponent component = element.right().orElse(null);
+            if (component == null) continue;
+
+            try {
+                widest = Math.max(widest,
+                        ClientTooltipComponent.create(component).getWidth(font));
+            } catch (Throwable e) {
+                // Another mod's component, unhappy at being measured out of turn. Its width
+                // is simply not counted.
+            }
+        }
+        return widest;
+    }
 
     /**
      * Rows this tooltip has no use for.

@@ -181,7 +181,12 @@ public final class TooltipTab implements EditorTab {
             SmithButton button = chosen
                     ? SmithButton.accent(bx, by, cellW, FIELD_H, text, () -> {})
                     : SmithButton.neutral(bx, by, cellW, FIELD_H, text, () -> {
+                        // The hand-arranged rows go with it. Keeping them meant a preset
+                        // button that changed a field nobody could see and left the panel
+                        // exactly as it was -- a control that quietly does nothing, which is
+                        // worse than one that discards work it can be asked to restore.
                         state.labelOrNew().theme(theme);
+                        state.labelOrNew().layout(null);
                         screen.refreshLayout();
                     });
             button.enabled(editable);
