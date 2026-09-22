@@ -224,14 +224,14 @@ public final class LabelPanels {
     private static final String LEGENDARY_PACKAGE = "com.anthonyhilyard.legendarytooltips.";
 
     /**
-     * How far the other mod's item model overflows the row it claims.
+     * How far the other mod's item model reaches across, so the name beside it starts clear.
      *
-     * <p>It asks the layout for four pixels and draws twenty-two, which works where that mod
-     * puts it -- at the top, where the overflow lands in the window's padding and beside the
-     * title. Dragged anywhere else it is drawn straight over whatever follows, so the room it
-     * really needs is reserved after it.</p>
+     * <p>Its component asks the layout for four pixels and draws twenty-two, in both
+     * directions. That works where that mod puts it -- at the top, where the overflow lands in
+     * the window's padding and beside the title -- and nowhere else, which is why the name row
+     * paired with it is given both the indent and the height it does not declare.</p>
      */
-    private static final int FOREIGN_MODEL_OVERFLOW = 22 - 4;
+    private static final int FOREIGN_MODEL_WIDTH = 22 + 6;
 
     /**
      * The model, the room it needs and the name, in that order, as one block.
@@ -251,12 +251,15 @@ public final class LabelPanels {
         }
 
         into.add(model);
-        into.add(Either.right(new PanelPiece(
-                new PanelLayout.Block(PanelLayout.Kind.GAP, PanelLayout.Align.LEFT, null, null,
-                        FOREIGN_MODEL_OVERFLOW),
-                layout, accent, false, stack, Component.empty(), badges, width)));
 
-        if (name != null) into.add(name);
+        // The name goes in a row of Itemsmith's own, ranged past the picture and standing as
+        // tall as it: side by side, which is how that mod draws the pair at the top of a
+        // tooltip and what makes this read as one thing when it is dragged elsewhere.
+        Component beside = name == null ? null : name.left().map(Component.class::cast).orElse(null);
+        into.add(Either.right(new PanelPiece(
+                PanelLayout.Block.nameBeside(FOREIGN_MODEL_WIDTH),
+                layout, accent, false, stack,
+                beside == null ? Component.empty() : beside, badges, width)));
     }
 
     /**

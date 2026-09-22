@@ -83,6 +83,14 @@ public final class TooltipTab implements EditorTab {
     private int resetY;
     private int previewCaptionY;
 
+    /**
+     * Whether the other mod's model row has been offered to this item yet.
+     *
+     * <p>Once per editor, not once per layout pass. Seeding on every pass put the row back
+     * the instant it was deleted, which made it look nailed down.</p>
+     */
+    private boolean modelRowSeeded;
+
     /** The list entry being dragged, in list positions, or -1 when nothing is. */
     private int dragging = -1;
 
@@ -140,7 +148,10 @@ public final class TooltipTab implements EditorTab {
      * <p>Only once, and only where something draws a model. After that the layout is the
      * staff member's: dragging it moves the model, deleting it takes the model away.</p>
      */
-    private static void seedModelRow(EditorState state) {
+    private void seedModelRow(EditorState state) {
+        if (modelRowSeeded) return;
+        modelRowSeeded = true;
+
         if (!com.itemsmith.compat.TooltipHosts.legendaryReady()) return;
 
         ItemLabel label = state.label();

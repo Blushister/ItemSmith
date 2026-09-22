@@ -88,6 +88,18 @@ public record PanelLayout(int width, float tint, Corner corner,
             return new Block(Kind.NAME, align, null, null, 0);
         }
 
+        /**
+         * A name row that begins past something drawn to its left.
+         *
+         * <p>{@code size} is the indent, which a plain name row has no use for. It exists for
+         * the one case that needs it: the turning item model another mod contributes asks the
+         * layout for four pixels and draws twenty-two, so the name set beside it has to start
+         * clear of it and stand tall enough to cover what it does not declare.</p>
+         */
+        public static Block nameBeside(int indent) {
+            return new Block(Kind.NAME, Align.LEFT, null, null, Math.max(0, indent));
+        }
+
         public static Block badges(Align align) {
             return new Block(Kind.BADGES, align, null, null, 0);
         }

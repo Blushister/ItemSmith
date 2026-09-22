@@ -36,6 +36,15 @@ public final class PanelRenderer implements ClientTooltipComponent {
 
     private static final int INSET = (SLOT - ICON) / 2;
 
+    /**
+     * The height of a row that sits beside another mod's item model.
+     *
+     * <p>Its own component claims four pixels and draws twenty-two. The eighteen it does not
+     * declare have to come from somewhere, and the name beside it is the natural place: the
+     * pair then occupies exactly the room the picture needs.</p>
+     */
+    private static final int BESIDE = 18;
+
     private final PanelPiece piece;
 
     public PanelRenderer(PanelPiece piece) {
@@ -54,7 +63,9 @@ public final class PanelRenderer implements ClientTooltipComponent {
         Block block = piece.block();
         return switch (block.kind()) {
             case ICON_NAME, ICON -> SLOT;
-            case NAME -> 12;
+            // A name set beside something stands as tall as what it sits next to, which is
+            // how the pair reads as one row rather than as two things that happen to touch.
+            case NAME -> block.size() > 0 ? BESIDE : 12;
             case BADGES -> 13;
             case RULE -> block.rule() == PanelLayout.Rule.DOUBLE ? 7 : 5;
             case GAP -> block.size();
@@ -110,8 +121,15 @@ public final class PanelRenderer implements ClientTooltipComponent {
     }
 
     private void name(Font font, GuiGraphics graphics, int x, int y, int width, int accent) {
-        int textX = align(piece.block().align(), x, width, font.width(piece.title()));
-        graphics.drawString(font, piece.title(), textX, y + 2, accent, true);
+        int indent = piece.block().size();
+
+        // Ranged left past whatever sits beside it, or laid out across the panel as usual.
+        int textX = indent > 0
+                ? x + indent
+                : align(piece.block().align(), x, width, font.width(piece.title()));
+
+        int textY = indent > 0 ? y + (BESIDE - font.lineHeight) / 2 : y + 2;
+        graphics.drawString(font, piece.title(), textX, textY, accent, true);
     }
 
     private void badges(Font font, GuiGraphics graphics, int x, int y, int width,
