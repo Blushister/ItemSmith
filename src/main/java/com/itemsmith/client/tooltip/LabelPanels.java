@@ -44,7 +44,11 @@ public final class LabelPanels {
 
     public static void register(IEventBus modBus) {
         modBus.addListener(LabelPanels::registerFactories);
-        NeoForge.EVENT_BUS.addListener(LabelPanels::onGather);
+        // Last of everyone, deliberately. Two things here need the finished list: measuring
+        // how wide the window will be, and taking out the rows another tooltip mod added for
+        // a head Itemsmith is about to draw itself.
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST,
+                LabelPanels::onGather);
     }
 
     private static void registerFactories(RegisterClientTooltipComponentFactoriesEvent event) {
@@ -99,6 +103,12 @@ public final class LabelPanels {
             Component taken = takeName(elements, title);
             if (taken != null) title = taken;
         }
+
+        // Legendary Tooltips puts a spinning item model at the top of the list, and that is
+        // a row rather than something drawn over the window -- so cancelling its border draws
+        // nothing about it. When Itemsmith draws the head, that model is the other half of the
+        // duplicate and it goes here.
+        if (host.redrawsName()) dropForeignHeads(elements);
 
         // Measured before a single row is added, and from everything already in the list:
         // a panel drawn at its preset's width inside a wider window puts its corner marks and
@@ -166,6 +176,27 @@ public final class LabelPanels {
      * deeper search would start eating lore.</p>
      */
     private static final int NAME_SEARCH_DEPTH = 2;
+
+    /** The package whose head rows Itemsmith replaces when it draws one of its own. */
+    private static final String LEGENDARY_PACKAGE = "com.anthonyhilyard.legendarytooltips.";
+
+    /**
+     * Takes out the picture another tooltip mod added for a head Itemsmith is drawing.
+     *
+     * <p>By class name, because Itemsmith does not compile against that mod, and only within
+     * its own package so that nothing else in the tooltip is ever at risk. This is the half
+     * of the toggle that a mixin cannot do: the model is a row in the list, added while the
+     * tooltip is gathered, so it is already there by the time anything is drawn -- and
+     * cancelling what draws the frame leaves it sitting exactly where it was.</p>
+     */
+    private static void dropForeignHeads(List<Either<FormattedText, TooltipComponent>> elements) {
+        for (int i = Math.min(elements.size(), NAME_SEARCH_DEPTH + 1) - 1; i >= 0; i--) {
+            TooltipComponent component = elements.get(i).right().orElse(null);
+            if (component == null) continue;
+
+            if (component.getClass().getName().startsWith(LEGENDARY_PACKAGE)) elements.remove(i);
+        }
+    }
 
     /**
      * How wide this tooltip is going to be.
