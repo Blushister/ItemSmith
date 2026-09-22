@@ -233,6 +233,8 @@ public final class EditorScreen extends Screen {
         contentBottom = footerY - 3;
 
         EditorTab tab = tabs.get(activeTab);
+        tab.prepare(state);
+
         int visibleHeight = Math.max(0, contentBottom - contentTop);
         int required = tab.requiredHeight(state, innerW);
         contentOverflow = Math.max(0, required - visibleHeight);

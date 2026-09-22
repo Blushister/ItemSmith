@@ -92,16 +92,6 @@ public final class LabelPanels {
         int accent = label.color();
         List<Component> badges = LabelFacts.of(stack, label).badges(label);
 
-        // The name is redrawn by whichever row the layout gives it, so the game's own copy has
-        // to go -- and the copy that goes is the one that gets drawn. Taking the line and
-        // showing it is the only arrangement in which the name cannot appear twice, whatever
-        // any other mod has done to it.
-        Component title = stack.getHoverName();
-        if (layout.namesItem() && host.redrawsName()) {
-            Component taken = takeName(elements, title);
-            if (taken != null) title = taken;
-        }
-
         // Legendary Tooltips puts a turning item model in the list while the tooltip is
         // gathered, wherever it decided. It is a row rather than something painted over the
         // window, so no mixin reaches it -- it is taken out here, and the layout decides
@@ -128,13 +118,25 @@ public final class LabelPanels {
             }
         }
 
-        // When another mod draws the head, the name is that head's other half: moving the
-        // picture and leaving the name at the top of the window splits one thing in two. So
-        // it travels with the model row, and is put back beside it.
+        // Which row is the head, decided once. A model row is a head: it carries the picture
+        // and the name beside it, exactly as the mod that draws it does. So when a layout has
+        // one, Itemsmith's own head rows stand down -- otherwise both claim the name and
+        // whichever loses is left holding a blank row eighteen pixels tall.
+        boolean modelIsHead = model != null;
+        boolean ourHead = host.redrawsName() && !modelIsHead;
+
+        // The name is drawn by whichever row is the head, and the copy that is drawn is the
+        // one taken out of the list. Taking it is the only arrangement in which the name
+        // cannot appear twice, whatever any other mod has done to it.
+        Component title = stack.getHoverName();
         Either<FormattedText, TooltipComponent> travellingName = null;
-        if (model != null && placed && !host.redrawsName()) {
+
+        if (modelIsHead) {
             Component beside = takeName(elements, title);
             if (beside != null) travellingName = Either.left(beside);
+        } else if (layout.namesItem() && ourHead) {
+            Component taken = takeName(elements, title);
+            if (taken != null) title = taken;
         }
 
         // Measured before a single row is added, and from everything already in the list:
@@ -145,7 +147,7 @@ public final class LabelPanels {
         List<Either<FormattedText, TooltipComponent>> prologue = new ArrayList<>();
         boolean first = true;
         for (PanelLayout.Block block : layout.prologue()) {
-            if (skip(block, badges, host)) continue;
+            if (skip(block, badges, ourHead)) continue;
             if (block.kind() == PanelLayout.Kind.MODEL) {
                 addModelBlock(prologue, model, travellingName, layout, accent, stack, badges,
                         width);
@@ -161,7 +163,7 @@ public final class LabelPanels {
         elements.addAll(0, prologue);
 
         for (PanelLayout.Block block : layout.epilogue()) {
-            if (skip(block, badges, host)) continue;
+            if (skip(block, badges, ourHead)) continue;
             if (block.kind() == PanelLayout.Kind.MODEL) {
                 addModelBlock(elements, model, travellingName, layout, accent, stack, badges,
                         width);
@@ -250,6 +252,7 @@ public final class LabelPanels {
             return;
         }
 
+
         into.add(model);
 
         // The name goes in a row of Itemsmith's own, ranged past the picture and standing as
@@ -333,14 +336,14 @@ public final class LabelPanels {
      * further down can undo.</p>
      */
     private static boolean skip(PanelLayout.Block block, List<Component> badges,
-                                TooltipHost host) {
+                                boolean ourHead) {
         if (block.kind() == PanelLayout.Kind.BADGES && badges.isEmpty()) return true;
 
         // A model row is never skipped here. Whether it draws anything depends on there being
         // a model to put back, which is decided where it is placed.
         if (block.kind() == PanelLayout.Kind.MODEL) return false;
 
-        return !host.redrawsName() && switch (block.kind()) {
+        return !ourHead && switch (block.kind()) {
             case ICON_NAME, ICON, NAME -> true;
             default -> false;
         };

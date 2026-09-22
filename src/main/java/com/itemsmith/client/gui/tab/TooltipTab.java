@@ -148,6 +148,11 @@ public final class TooltipTab implements EditorTab {
      * <p>Only once, and only where something draws a model. After that the layout is the
      * staff member's: dragging it moves the model, deleting it takes the model away.</p>
      */
+    @Override
+    public void prepare(EditorState state) {
+        seedModelRow(state);
+    }
+
     private void seedModelRow(EditorState state) {
         if (modelRowSeeded) return;
         modelRowSeeded = true;
@@ -190,8 +195,6 @@ public final class TooltipTab implements EditorTab {
         rightWidth = width - GAP - leftWidth;
         leftX = x;
         rightX = x + leftWidth + GAP;
-
-        seedModelRow(state);
 
         layoutPresets(screen, state, y, editable);
         layoutLines(screen, state, editable);
