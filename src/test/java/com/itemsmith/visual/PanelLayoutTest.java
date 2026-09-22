@@ -193,4 +193,34 @@ class PanelLayoutTest {
         assertEquals(0xFF, panel.borderEnd(accent) >>> 24, "the border is never see-through");
         assertTrue((panel.borderEnd(accent) & 0xFFFFFF) < (accent & 0xFFFFFF));
     }
+
+    // -- the row another mod draws ---------------------------------------------
+
+    /**
+     * A model row holds a place in the order for something Itemsmith does not draw. It must
+     * survive being saved and read back like any other row, because an item built on a pack
+     * that has that mod travels to packs that do not.
+     */
+    @Test
+    @DisplayName("a model row survives the round trip")
+    void modelRowRoundTrips() {
+        PanelLayout built = new PanelLayout(180, 0.1F, PanelLayout.Corner.BRACKET,
+                List.of(PanelLayout.Block.model(), PanelLayout.Block.rule(PanelLayout.Rule.THIN)),
+                List.of(PanelLayout.Block.foot()));
+
+        PanelLayout read = PanelLayout.fromTag(built.toTag());
+
+        assertEquals(PanelLayout.Kind.MODEL, read.prologue().get(0).kind());
+        assertEquals(built.rows().size(), read.rows().size());
+    }
+
+    /** Its placement is the mod's own; the editor offers no alignment it would not honour. */
+    @Test
+    @DisplayName("a model row has no alignment of its own to cycle")
+    void modelRowKeepsItsPlacement() {
+        PanelLayout.Block model = PanelLayout.Block.model();
+
+        assertEquals(model, model.cycleAlign());
+        assertEquals(model, model.cycleVariant());
+    }
 }

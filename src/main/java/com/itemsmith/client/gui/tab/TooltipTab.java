@@ -356,9 +356,18 @@ public final class TooltipTab implements EditorTab {
         addCaptionY = listY + rowCount * (STACK_ROW + 2) + GAP;
         int addY = addCaptionY + CAPTION_H;
 
-        PanelLayout.Kind[] addable = {PanelLayout.Kind.ICON_NAME, PanelLayout.Kind.NAME,
-                PanelLayout.Kind.ICON, PanelLayout.Kind.BADGES, PanelLayout.Kind.RULE,
-                PanelLayout.Kind.GAP, PanelLayout.Kind.FOOT};
+        // The model row is only offered where something is going to draw one. A button for
+        // a row that can never appear is a row somebody spends a minute positioning.
+        List<PanelLayout.Kind> offered = new ArrayList<>(List.of(
+                PanelLayout.Kind.ICON_NAME, PanelLayout.Kind.NAME, PanelLayout.Kind.ICON,
+                PanelLayout.Kind.BADGES, PanelLayout.Kind.RULE, PanelLayout.Kind.GAP,
+                PanelLayout.Kind.FOOT));
+
+        if (com.itemsmith.compat.TooltipHosts.legendaryReady()) {
+            offered.add(PanelLayout.Kind.MODEL);
+        }
+
+        PanelLayout.Kind[] addable = offered.toArray(new PanelLayout.Kind[0]);
         int cellW = (rightWidth - 3 * 2) / 4;
 
         for (int i = 0; i < addable.length; i++) {
@@ -541,6 +550,7 @@ public final class TooltipTab implements EditorTab {
             case RULE -> PanelLayout.Block.rule(PanelLayout.Rule.THIN);
             case GAP -> PanelLayout.Block.gap(3);
             case FOOT -> PanelLayout.Block.foot();
+            case MODEL -> PanelLayout.Block.model();
         };
     }
 

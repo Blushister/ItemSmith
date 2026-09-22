@@ -531,6 +531,7 @@
   "itemsmith.ui.layout.kind.gap": "Gap",
   "itemsmith.ui.layout.kind.icon": "Picture",
   "itemsmith.ui.layout.kind.icon_name": "Picture + name",
+  "itemsmith.ui.layout.kind.model": "Model",
   "itemsmith.ui.layout.kind.name": "Name",
   "itemsmith.ui.layout.kind.rule": "Rule",
   "itemsmith.ui.layout.remove": "Removes the row.",

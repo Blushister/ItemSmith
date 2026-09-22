@@ -59,6 +59,10 @@ public final class PanelRenderer implements ClientTooltipComponent {
             case RULE -> block.rule() == PanelLayout.Rule.DOUBLE ? 7 : 5;
             case GAP -> block.size();
             case FOOT -> 3;
+
+            // Another mod draws this one; the row only exists to hold its place in the order,
+            // and by the time anything is measured its own component has taken that place.
+            case MODEL -> 0;
         };
     }
 
@@ -81,6 +85,8 @@ public final class PanelRenderer implements ClientTooltipComponent {
             case GAP -> {
             }
             case FOOT -> corners(graphics, x, y, width, getHeight(), accent, false);
+            case MODEL -> {
+            }
         }
     }
 

@@ -531,6 +531,7 @@
   "itemsmith.ui.layout.kind.gap": "Espace",
   "itemsmith.ui.layout.kind.icon": "Image",
   "itemsmith.ui.layout.kind.icon_name": "Image + nom",
+  "itemsmith.ui.layout.kind.model": "Modèle",
   "itemsmith.ui.layout.kind.name": "Nom",
   "itemsmith.ui.layout.kind.rule": "Filet",
   "itemsmith.ui.layout.remove": "Retire la rangée.",

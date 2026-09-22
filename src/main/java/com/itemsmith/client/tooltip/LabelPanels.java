@@ -102,11 +102,11 @@ public final class LabelPanels {
             if (taken != null) title = taken;
         }
 
-        // Legendary Tooltips puts a spinning item model at the top of the list, and that is
-        // a row rather than something drawn over the window -- so cancelling its border draws
-        // nothing about it. When Itemsmith draws the head, that model is the other half of the
-        // duplicate and it goes here.
-        if (host.redrawsName()) dropForeignHeads(elements);
+        // Legendary Tooltips puts a turning item model in the list while the tooltip is
+        // gathered, wherever it decided. It is a row rather than something painted over the
+        // window, so no mixin reaches it -- it is taken out here, and the layout decides
+        // whether it comes back and where.
+        Either<FormattedText, TooltipComponent> model = takeForeignModel(elements);
 
         // Measured before a single row is added, and from everything already in the list:
         // a panel drawn at its preset's width inside a wider window puts its corner marks and
@@ -117,6 +117,12 @@ public final class LabelPanels {
         boolean first = true;
         for (PanelLayout.Block block : layout.prologue()) {
             if (skip(block, badges, host)) continue;
+            if (block.kind() == PanelLayout.Kind.MODEL) {
+                if (model != null) prologue.add(model);
+                model = null;
+                continue;
+            }
+
             prologue.add(Either.right(
                     new PanelPiece(block, layout, accent, first, stack, title, badges, width)));
             first = false;
@@ -125,6 +131,12 @@ public final class LabelPanels {
 
         for (PanelLayout.Block block : layout.epilogue()) {
             if (skip(block, badges, host)) continue;
+            if (block.kind() == PanelLayout.Kind.MODEL) {
+                if (model != null) elements.add(model);
+                model = null;
+                continue;
+            }
+
             elements.add(Either.right(
                     new PanelPiece(block, layout, accent, false, stack, title, badges, width)));
         }
@@ -175,25 +187,34 @@ public final class LabelPanels {
      */
     private static final int NAME_SEARCH_DEPTH = 2;
 
-    /** The package whose head rows Itemsmith replaces when it draws one of its own. */
+    /** The package whose rows Itemsmith rearranges rather than leaves where they land. */
     private static final String LEGENDARY_PACKAGE = "com.anthonyhilyard.legendarytooltips.";
 
     /**
-     * Takes out the picture another tooltip mod added for a head Itemsmith is drawing.
+     * Takes another tooltip mod's item model out of the list, to be put back by the layout.
      *
-     * <p>By class name, because Itemsmith does not compile against that mod, and only within
-     * its own package so that nothing else in the tooltip is ever at risk. This is the half
-     * of the toggle that a mixin cannot do: the model is a row in the list, added while the
-     * tooltip is gathered, so it is already there by the time anything is drawn -- and
-     * cancelling what draws the frame leaves it sitting exactly where it was.</p>
+     * <p>Found by class name, because Itemsmith does not compile against that mod, and only
+     * within its own package so that nothing else in the tooltip is ever at risk. This is the
+     * part no mixin can do: the model is a row, added while the tooltip is gathered, so it is
+     * already in place by the time anything is drawn and cancelling what draws the frame
+     * leaves it exactly where it was.</p>
+     *
+     * <p>Taken unconditionally. A layout with a model row puts it back where that row sits; a
+     * layout without one simply never does, which is how it is switched off.</p>
+     *
+     * @return the row that was taken, or null when there was none
      */
-    private static void dropForeignHeads(List<Either<FormattedText, TooltipComponent>> elements) {
-        for (int i = Math.min(elements.size(), NAME_SEARCH_DEPTH + 1) - 1; i >= 0; i--) {
+    private static Either<FormattedText, TooltipComponent> takeForeignModel(
+            List<Either<FormattedText, TooltipComponent>> elements) {
+        for (int i = 0; i < elements.size(); i++) {
             TooltipComponent component = elements.get(i).right().orElse(null);
             if (component == null) continue;
 
-            if (component.getClass().getName().startsWith(LEGENDARY_PACKAGE)) elements.remove(i);
+            if (component.getClass().getName().startsWith(LEGENDARY_PACKAGE)) {
+                return elements.remove(i);
+            }
         }
+        return null;
     }
 
     /**
@@ -245,6 +266,10 @@ public final class LabelPanels {
     private static boolean skip(PanelLayout.Block block, List<Component> badges,
                                 TooltipHost host) {
         if (block.kind() == PanelLayout.Kind.BADGES && badges.isEmpty()) return true;
+
+        // A model row is never skipped here. Whether it draws anything depends on there being
+        // a model to put back, which is decided where it is placed.
+        if (block.kind() == PanelLayout.Kind.MODEL) return false;
 
         return !host.redrawsName() && switch (block.kind()) {
             case ICON_NAME, ICON, NAME -> true;
