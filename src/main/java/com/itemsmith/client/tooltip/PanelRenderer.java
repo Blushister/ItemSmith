@@ -108,14 +108,30 @@ public final class PanelRenderer implements ClientTooltipComponent {
         graphics.renderItem(piece.icon(), iconX + INSET, y + INSET);
 
         int textX = rightHand ? x : x + SLOT + 8;
-        graphics.drawString(font, piece.title(), textX, y + (getHeight() - font.lineHeight) / 2,
-                title, true);
+        int room = rightHand ? width - SLOT - 8 : x + width - textX;
+
+        graphics.drawString(font, cut(font, piece.title(), room), textX,
+                y + (getHeight() - font.lineHeight) / 2, title, true);
     }
 
     private void icon(GuiGraphics graphics, int x, int y, int width, int accent, int dim) {
         int iconX = align(piece.block().align(), x, width, SLOT);
         iconFrame(graphics, iconX, y, accent, dim);
         graphics.renderItem(piece.icon(), iconX + INSET, y + INSET);
+    }
+
+    /**
+     * A name cut to the room it has, keeping whatever styling it arrived with.
+     *
+     * <p>A long name, or a wide picture set beside it, used to run out past the panel's own
+     * edge -- the row measured its width and drew it whole either way.</p>
+     */
+    private static net.minecraft.util.FormattedCharSequence cut(Font font, Component text,
+                                                                int room) {
+        if (room <= 0) return net.minecraft.util.FormattedCharSequence.EMPTY;
+        if (font.width(text) <= room) return text.getVisualOrderText();
+
+        return font.split(text, room).get(0);
     }
 
     private void name(Font font, GuiGraphics graphics, int x, int y, int width, int title) {
@@ -127,7 +143,8 @@ public final class PanelRenderer implements ClientTooltipComponent {
                 : align(piece.block().align(), x, width, font.width(piece.title()));
 
         int textY = indent > 0 ? y + (BESIDE - font.lineHeight) / 2 : y + 2;
-        graphics.drawString(font, piece.title(), textX, textY, title, true);
+        graphics.drawString(font, cut(font, piece.title(), x + width - textX), textX, textY,
+                title, true);
     }
 
     private void badges(Font font, GuiGraphics graphics, int x, int y, int width,
@@ -136,7 +153,12 @@ public final class PanelRenderer implements ClientTooltipComponent {
         for (Component badge : piece.badges()) total += font.width(badge) + 11;
         if (total > 0) total -= 4;
 
-        int cursor = align(piece.block().align(), x, width, total);
+        // Measured and then drawn regardless, which put a long occasion out past the panel's
+        // own edge. Ranged left once they no longer fit, so that what is cut is the end of the
+        // last tag rather than the start of the first.
+        int cursor = total > width
+                ? x
+                : align(piece.block().align(), x, width, total);
         for (Component badge : piece.badges()) {
             int boxWidth = font.width(badge) + 7;
             if (cursor + boxWidth > x + width) return;          // never overflow the panel

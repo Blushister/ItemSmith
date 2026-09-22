@@ -112,9 +112,9 @@ public final class TooltipTab implements EditorTab {
 
         int rows = panel(state).rows().size() + 1;
         int right = CAPTION_H + rows * (STACK_ROW + 2) + GAP
-                + CAPTION_H + 2 * (STACK_ROW + GAP) + GAP
+                + CAPTION_H + 2 * (STACK_ROW + GAP)
                 + CAPTION_H + STACK_ROW + GAP
-                + STACK_ROW + GAP
+                + (offersHosts() ? STACK_ROW + GAP : 0)
                 + (offersBorders(state) ? STACK_ROW + GAP : 0)
                 + STACK_ROW;
 
@@ -456,6 +456,18 @@ public final class TooltipTab implements EditorTab {
             screen.addTabWidget(button.enabled(editable));
             screen.addTip(bx, hostRowY, cellW, STACK_ROW, translate(hostTipKey(choice)));
         }
+    }
+
+    /**
+     * Whether there is more than one window owner to choose between on this pack.
+     *
+     * <p>A single button that is always pressed is noise, so the row is not laid out at all
+     * where nothing else is installed -- and a height declared for a row that is never laid
+     * out is a pane that scrolls past its own last control.</p>
+     */
+    private static boolean offersHosts() {
+        return com.itemsmith.compat.TooltipHosts.simplyReady()
+                || com.itemsmith.compat.TooltipHosts.legendaryReady();
     }
 
     /** Whether this item is handed to a mod whose borders it can name. */
