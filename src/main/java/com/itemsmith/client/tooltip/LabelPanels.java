@@ -125,8 +125,7 @@ public final class LabelPanels {
         for (PanelLayout.Block block : layout.prologue()) {
             if (skip(block, badges)) continue;
             if (theirPicture && showsPicture(block)) {
-                addTheirHead(prologue, block, model, layout, accent, stack, title, badges,
-                        width);
+                addTheirHead(prologue, model, layout, accent, stack, title, badges, width);
                 theirPicture = false;
                 first = false;
                 continue;
@@ -141,8 +140,7 @@ public final class LabelPanels {
         for (PanelLayout.Block block : layout.epilogue()) {
             if (skip(block, badges)) continue;
             if (theirPicture && showsPicture(block)) {
-                addTheirHead(elements, block, model, layout, accent, stack, title, badges,
-                        width);
+                addTheirHead(elements, model, layout, accent, stack, title, badges, width);
                 theirPicture = false;
                 continue;
             }
@@ -233,22 +231,13 @@ public final class LabelPanels {
      * sit anywhere in the stack instead of only at the top.</p>
      */
     private static void addTheirHead(List<Either<FormattedText, TooltipComponent>> into,
-                                     PanelLayout.Block block,
                                      Either<FormattedText, TooltipComponent> model,
                                      PanelLayout layout, int accent, ItemStack stack,
                                      Component title, List<Component> badges, int width) {
         into.add(model);
-
-        // The name only comes along when the row it is replacing drew one. A preset that
-        // gives the picture a row of its own and the name another -- the museum label, the
-        // rune -- already has somewhere for the name, and setting a second copy beside the
-        // picture is how those two came out saying it twice.
-        boolean named = block.kind() == PanelLayout.Kind.ICON_NAME;
-
         into.add(Either.right(new PanelPiece(
                 PanelLayout.Block.nameBeside(FOREIGN_MODEL_WIDTH),
-                layout, accent, false, stack,
-                named ? title : Component.empty(), badges, width)));
+                layout, accent, false, stack, title, badges, width)));
     }
 
     /**
@@ -334,10 +323,16 @@ public final class LabelPanels {
         return block.kind() == PanelLayout.Kind.BADGES && badges.isEmpty();
     }
 
-    /** Whether this row shows the item, and so is the row a foreign model belongs in. */
+    /**
+     * Whether this row is the one a model from another mod belongs in.
+     *
+     * <p>Only a row that draws the picture and the name together. A row that draws a picture
+     * alone leaves the name somewhere else on the panel, and a borrowed model set in it ends
+     * up stranded above a name it has nothing to do with -- so that row keeps Itemsmith's own
+     * icon, which at least sits where the preset meant it to.</p>
+     */
     private static boolean showsPicture(PanelLayout.Block block) {
-        return block.kind() == PanelLayout.Kind.ICON_NAME
-                || block.kind() == PanelLayout.Kind.ICON;
+        return block.kind() == PanelLayout.Kind.ICON_NAME;
     }
 
 }

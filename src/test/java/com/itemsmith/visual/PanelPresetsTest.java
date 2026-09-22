@@ -164,12 +164,23 @@ class PanelPresetsTest {
         }
     }
 
-    /** A picture row and a name row in the same preset must not both be a head. */
+    /**
+     * A preset that shows the item shows its name in the same row.
+     *
+     * <p>The picture is not always Itemsmith's to draw: handed to another tooltip mod, the
+     * head row shows that mod's turning model instead. A preset that puts the picture in one
+     * row and the name in another leaves the borrowed model stranded above a name it has
+     * nothing to do with, which is what two of these used to do.</p>
+     */
     @Test
-    @DisplayName("a preset never pairs a combined head with a separate name")
-    void headsDoNotOverlap() {
+    @DisplayName("a preset that shows the item names it in the same row")
+    void theHeadHoldsTogether() {
         for (ItemLabel.Theme theme : ItemLabel.Theme.values()) {
             PanelLayout panel = PanelPresets.of(theme);
+
+            boolean picture = panel.rows().stream()
+                    .anyMatch(block -> block.kind() == PanelLayout.Kind.ICON);
+            assertFalse(picture, theme + " puts the picture in a row of its own");
 
             boolean combined = panel.rows().stream()
                     .anyMatch(block -> block.kind() == PanelLayout.Kind.ICON_NAME);

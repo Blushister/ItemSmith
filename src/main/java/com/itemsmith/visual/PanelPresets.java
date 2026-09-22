@@ -57,11 +57,14 @@ public final class PanelPresets {
                             Block.rule(Rule.DOUBLE), Block.badges(Align.LEFT)),
                     List.of(Block.rule(Rule.THIN), Block.foot()));
 
-            // A museum label: the name above, the object centred beneath it, ruled top and tail.
+            // A museum label: the object and its name centred together, ruled top and tail.
+            // The two were rows of their own until the head became one thing -- the picture is
+            // not always Itemsmith's to draw, and a preset that splits them leaves whatever
+            // supplies it stranded above a name it has nothing to do with.
             case PLAQUE -> new PanelLayout(180, 0.12F, Corner.PIN,
-                    List.of(Block.name(Align.CENTRE), Block.icon(Frame.RUNIC, Align.CENTRE),
+                    List.of(Block.iconName(Frame.RUNIC, Align.CENTRE),
                             Block.rule(Rule.DOUBLE)),
-                    List.of(Block.rule(Rule.THIN), Block.foot()));
+                    List.of(Block.rule(Rule.THIN), Block.gap(2), Block.foot()));
 
             // A file card: no picture at all, narrow, dashed rules. Reads as paperwork, which
             // is exactly right for something issued rather than found.
@@ -78,7 +81,7 @@ public final class PanelPresets {
 
             // Symmetrical: the object first, its name under it, the body held between two gems.
             case RUNE -> new PanelLayout(176, 0.15F, Corner.NOTCH,
-                    List.of(Block.icon(Frame.DIAMOND, Align.CENTRE), Block.name(Align.CENTRE),
+                    List.of(Block.iconName(Frame.DIAMOND, Align.CENTRE), Block.badges(Align.CENTRE),
                             Block.rule(Rule.GEM)),
                     List.of(Block.rule(Rule.GEM), Block.foot()));
 
