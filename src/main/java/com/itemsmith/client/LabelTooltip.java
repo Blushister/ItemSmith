@@ -54,7 +54,14 @@ public final class LabelTooltip {
         // A fact the panel already shows as a tag is not printed again underneath it. When a
         // preset has no tag row, or the occasion was too long to be one, the line is the only
         // place it appears and it is printed here.
-        boolean tagged = layout.hasBadges();
+        //
+        // Simply Tooltips is always counted as having tags. It is handed them whatever the
+        // preset's rows say, because its window has a place for them and the preset's rows
+        // describe a panel it is not drawing -- so without this the occasion came out twice
+        // there, once as a line and once as a tag.
+        boolean tagged = layout.hasBadges()
+                || com.itemsmith.compat.TooltipHosts.hostFor(label)
+                        == com.itemsmith.compat.TooltipHost.SIMPLY_TOOLTIPS;
 
         if (label.showOccasion() && !facts.occasion().isEmpty()
                 && !(tagged && facts.badgesOccasion(label))) {

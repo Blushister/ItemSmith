@@ -173,10 +173,24 @@ public final class LabelPanels {
             if (text != null && plain.equals(text.getString())) return remove(elements, i);
         }
 
+        // Only past pictures. The fallback exists for one shape -- another mod's component
+        // pushed in front of the name -- and stopping at the first line of text that is not
+        // the name is what keeps it from eating somebody else's first line instead.
         for (int i = 0; i < reach; i++) {
-            if (elements.get(i).left().isPresent()) return remove(elements, i);
+            if (elements.get(i).left().isEmpty()) continue;
+
+            return i == 0 || precededOnlyByPictures(elements, i) ? remove(elements, i) : null;
         }
         return null;
+    }
+
+    /** Whether everything before this entry is something drawn rather than something said. */
+    private static boolean precededOnlyByPictures(
+            List<Either<FormattedText, TooltipComponent>> elements, int index) {
+        for (int i = 0; i < index; i++) {
+            if (elements.get(i).left().isPresent()) return false;
+        }
+        return true;
     }
 
     /** Removes one element and returns it as a component, when that is what it is. */
