@@ -125,7 +125,8 @@ public final class LabelPanels {
         for (PanelLayout.Block block : layout.prologue()) {
             if (skip(block, badges)) continue;
             if (theirPicture && showsPicture(block)) {
-                addTheirHead(prologue, model, layout, accent, stack, title, badges, width);
+                addTheirHead(prologue, block, model, layout, accent, stack, title, badges,
+                        width);
                 theirPicture = false;
                 first = false;
                 continue;
@@ -140,7 +141,8 @@ public final class LabelPanels {
         for (PanelLayout.Block block : layout.epilogue()) {
             if (skip(block, badges)) continue;
             if (theirPicture && showsPicture(block)) {
-                addTheirHead(elements, model, layout, accent, stack, title, badges, width);
+                addTheirHead(elements, block, model, layout, accent, stack, title, badges,
+                        width);
                 theirPicture = false;
                 continue;
             }
@@ -231,13 +233,22 @@ public final class LabelPanels {
      * sit anywhere in the stack instead of only at the top.</p>
      */
     private static void addTheirHead(List<Either<FormattedText, TooltipComponent>> into,
+                                     PanelLayout.Block block,
                                      Either<FormattedText, TooltipComponent> model,
                                      PanelLayout layout, int accent, ItemStack stack,
                                      Component title, List<Component> badges, int width) {
         into.add(model);
+
+        // The name only comes along when the row it is replacing drew one. A preset that
+        // gives the picture a row of its own and the name another -- the museum label, the
+        // rune -- already has somewhere for the name, and setting a second copy beside the
+        // picture is how those two came out saying it twice.
+        boolean named = block.kind() == PanelLayout.Kind.ICON_NAME;
+
         into.add(Either.right(new PanelPiece(
                 PanelLayout.Block.nameBeside(FOREIGN_MODEL_WIDTH),
-                layout, accent, false, stack, title, badges, width)));
+                layout, accent, false, stack,
+                named ? title : Component.empty(), badges, width)));
     }
 
     /**

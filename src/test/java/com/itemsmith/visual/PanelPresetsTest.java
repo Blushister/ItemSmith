@@ -138,4 +138,46 @@ class PanelPresetsTest {
         assertTrue(((ground >> 16) & 0xFF) < ((accent >> 16) & 0xFF) / 3);
         assertTrue((ground & 0xFF) < (accent & 0xFF) / 3 + 1);
     }
+
+    /**
+     * No preset says the item's name twice.
+     *
+     * <p>Two presets give the picture a row of its own and the name another. When another
+     * mod's model took over the picture's row it brought a copy of the name with it, and
+     * those two came out naming the item twice -- a fault in the substitution rather than in
+     * the presets, but this is where it shows.</p>
+     */
+    @Test
+    @DisplayName("no preset names the item more than once")
+    void oneNamePerPreset() {
+        for (ItemLabel.Theme theme : ItemLabel.Theme.values()) {
+            PanelLayout panel = PanelPresets.of(theme);
+
+            int naming = 0;
+            for (PanelLayout.Block block : panel.rows()) {
+                if (block.kind() == PanelLayout.Kind.ICON_NAME
+                        || block.kind() == PanelLayout.Kind.NAME) {
+                    naming++;
+                }
+            }
+            assertTrue(naming <= 1, theme + " names the item " + naming + " times");
+        }
+    }
+
+    /** A picture row and a name row in the same preset must not both be a head. */
+    @Test
+    @DisplayName("a preset never pairs a combined head with a separate name")
+    void headsDoNotOverlap() {
+        for (ItemLabel.Theme theme : ItemLabel.Theme.values()) {
+            PanelLayout panel = PanelPresets.of(theme);
+
+            boolean combined = panel.rows().stream()
+                    .anyMatch(block -> block.kind() == PanelLayout.Kind.ICON_NAME);
+            boolean separate = panel.rows().stream()
+                    .anyMatch(block -> block.kind() == PanelLayout.Kind.NAME);
+
+            assertFalse(combined && separate,
+                    theme + " has both a combined head and a name row");
+        }
+    }
 }
