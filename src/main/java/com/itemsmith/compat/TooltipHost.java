@@ -100,13 +100,19 @@ public enum TooltipHost {
     }
 
     /**
-     * True when Itemsmith should take the item's name out of the line list.
+     * True when Itemsmith draws the head of the tooltip: the picture and the name.
      *
-     * <p>Only when it is going to redraw it, which is exactly when it builds the rows.
-     * Removing it while somebody else owns the head is how an item ends up with no name at
-     * all, which is worse than having two.</p>
+     * <p>Only its own renderer, and this is narrower than {@link #buildsRows()} on purpose.
+     * Legendary Tooltips puts a spinning item model at the top of the list and leaves the
+     * game's name line beneath it, so a panel that adds a picture and a name of its own comes
+     * out with two of each. It still contributes its rules, its tags and its foot -- what it
+     * gives up is the one row the other mod was always going to draw anyway.</p>
+     *
+     * <p>Whoever does not draw the head must also leave the name line where it is. Taking it
+     * out while somebody else owns the head is how an item ends up with no name at all, which
+     * is worse than having two.</p>
      */
     public boolean redrawsName() {
-        return buildsRows();
+        return this == ITEMSMITH;
     }
 }

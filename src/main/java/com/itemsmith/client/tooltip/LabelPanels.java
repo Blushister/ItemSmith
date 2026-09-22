@@ -101,7 +101,7 @@ public final class LabelPanels {
         List<Either<FormattedText, TooltipComponent>> prologue = new ArrayList<>();
         boolean first = true;
         for (PanelLayout.Block block : layout.prologue()) {
-            if (skip(block, badges)) continue;
+            if (skip(block, badges, host)) continue;
             prologue.add(Either.right(
                     new PanelPiece(block, layout, accent, first, stack, title, badges)));
             first = false;
@@ -109,7 +109,7 @@ public final class LabelPanels {
         elements.addAll(0, prologue);
 
         for (PanelLayout.Block block : layout.epilogue()) {
-            if (skip(block, badges)) continue;
+            if (skip(block, badges, host)) continue;
             elements.add(Either.right(
                     new PanelPiece(block, layout, accent, false, stack, title, badges)));
         }
@@ -160,9 +160,22 @@ public final class LabelPanels {
      */
     private static final int NAME_SEARCH_DEPTH = 2;
 
-    /** A tag row with no tags would still take its height, leaving a hole in the panel. */
-    private static boolean skip(PanelLayout.Block block, List<Component> badges) {
-        return block.kind() == PanelLayout.Kind.BADGES && badges.isEmpty();
+    /**
+     * Rows this tooltip has no use for.
+     *
+     * <p>A tag row with no tags would still take its height and leave a hole in the panel. A
+     * head row goes the same way when another mod is already drawing the picture and the
+     * name: keeping it is how an item ends up with two of each, which no amount of care
+     * further down can undo.</p>
+     */
+    private static boolean skip(PanelLayout.Block block, List<Component> badges,
+                                TooltipHost host) {
+        if (block.kind() == PanelLayout.Kind.BADGES && badges.isEmpty()) return true;
+
+        return !host.redrawsName() && switch (block.kind()) {
+            case ICON_NAME, ICON, NAME -> true;
+            default -> false;
+        };
     }
 
 }

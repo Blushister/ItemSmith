@@ -70,12 +70,25 @@ class TooltipHostTest {
      * The two halves of the decision are not the same question, and conflating them is what
      * produced a frame inside a frame.
      */
+    /**
+     * Legendary Tooltips draws a picture and leaves the game's name line under it, so a panel
+     * that adds its own head comes out with two of each. It keeps the rules, the tags and the
+     * foot; it gives up the one row that mod was always going to draw.
+     */
     @Test
-    @DisplayName("Legendary Tooltips takes the window but leaves the rows")
-    void legendaryTakesOnlyTheFrame() {
+    @DisplayName("Legendary Tooltips takes the window and the head, but not the rows")
+    void legendaryTakesTheFrameAndTheHead() {
         assertFalse(TooltipHost.LEGENDARY_TOOLTIPS.drawsOwnPanel());
         assertTrue(TooltipHost.LEGENDARY_TOOLTIPS.buildsRows());
-        assertTrue(TooltipHost.LEGENDARY_TOOLTIPS.redrawsName());
+        assertFalse(TooltipHost.LEGENDARY_TOOLTIPS.redrawsName());
+    }
+
+    @Test
+    @DisplayName("only Itemsmith's own renderer draws the head")
+    void oneHeadPerTooltip() {
+        assertTrue(TooltipHost.ITEMSMITH.redrawsName());
+        assertFalse(TooltipHost.SIMPLY_TOOLTIPS.redrawsName());
+        assertFalse(TooltipHost.LEGENDARY_TOOLTIPS.redrawsName());
     }
 
     @Test
@@ -88,14 +101,20 @@ class TooltipHostTest {
 
     /**
      * Removing the name while somebody else owns the head leaves an item with no name at all,
-     * which is worse than the duplicate this whole class exists to prevent.
+     * which is worse than the duplicate this whole class exists to prevent. The panel only
+     * ever takes the line out when this says it will draw one, so the two answers being the
+     * same question is the guarantee.
      */
     @Test
-    @DisplayName("nobody removes the name without redrawing it")
-    void nameIsNeverLost() {
+    @DisplayName("nobody draws a head without owning the window it sits in")
+    void theHeadBelongsToTheOwner() {
         for (TooltipHost host : TooltipHost.values()) {
-            assertEquals(host.buildsRows(), host.redrawsName(),
-                    host + " must redraw the name exactly when it builds the rows");
+            if (!host.redrawsName()) continue;
+
+            assertTrue(host.drawsOwnPanel(),
+                    host + " draws the head, so it must own the window around it");
+            assertTrue(host.buildsRows(),
+                    host + " draws the head, so it must build the rows under it");
         }
     }
 
