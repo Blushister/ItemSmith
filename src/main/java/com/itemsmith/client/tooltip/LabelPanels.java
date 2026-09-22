@@ -277,6 +277,15 @@ public final class LabelPanels {
             TooltipComponent component = element.right().orElse(null);
             if (component == null) continue;
 
+            // Already a client component in most cases -- another mod's row usually implements
+            // both halves -- so it is asked directly rather than built again. This runs for
+            // every element of every tooltip on every frame the pointer rests on an item, and
+            // create() allocates.
+            if (component instanceof ClientTooltipComponent ready) {
+                widest = Math.max(widest, ready.getWidth(font));
+                continue;
+            }
+
             try {
                 widest = Math.max(widest,
                         ClientTooltipComponent.create(component).getWidth(font));
