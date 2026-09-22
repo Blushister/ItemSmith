@@ -147,8 +147,8 @@ public final class LabelPanels {
         for (PanelLayout.Block block : layout.prologue()) {
             if (skip(block, badges, host)) continue;
             if (block.kind() == PanelLayout.Kind.MODEL) {
-                if (model != null) prologue.add(model);
-                if (travellingName != null) prologue.add(travellingName);
+                addModelBlock(prologue, model, travellingName, layout, accent, stack, badges,
+                        width);
                 model = null;
                 travellingName = null;
                 continue;
@@ -163,8 +163,8 @@ public final class LabelPanels {
         for (PanelLayout.Block block : layout.epilogue()) {
             if (skip(block, badges, host)) continue;
             if (block.kind() == PanelLayout.Kind.MODEL) {
-                if (model != null) elements.add(model);
-                if (travellingName != null) elements.add(travellingName);
+                addModelBlock(elements, model, travellingName, layout, accent, stack, badges,
+                        width);
                 model = null;
                 travellingName = null;
                 continue;
@@ -222,6 +222,42 @@ public final class LabelPanels {
 
     /** The package whose rows Itemsmith rearranges rather than leaves where they land. */
     private static final String LEGENDARY_PACKAGE = "com.anthonyhilyard.legendarytooltips.";
+
+    /**
+     * How far the other mod's item model overflows the row it claims.
+     *
+     * <p>It asks the layout for four pixels and draws twenty-two, which works where that mod
+     * puts it -- at the top, where the overflow lands in the window's padding and beside the
+     * title. Dragged anywhere else it is drawn straight over whatever follows, so the room it
+     * really needs is reserved after it.</p>
+     */
+    private static final int FOREIGN_MODEL_OVERFLOW = 22 - 4;
+
+    /**
+     * The model, the room it needs and the name, in that order, as one block.
+     *
+     * <p>This is what makes the row behave like a thing rather than like two: dragged
+     * anywhere in the stack, the picture and the name arrive together with the picture's
+     * overflow paid for, and nothing underneath is drawn over.</p>
+     */
+    private static void addModelBlock(List<Either<FormattedText, TooltipComponent>> into,
+                                      Either<FormattedText, TooltipComponent> model,
+                                      Either<FormattedText, TooltipComponent> name,
+                                      PanelLayout layout, int accent, ItemStack stack,
+                                      List<Component> badges, int width) {
+        if (model == null) {
+            if (name != null) into.add(name);
+            return;
+        }
+
+        into.add(model);
+        into.add(Either.right(new PanelPiece(
+                new PanelLayout.Block(PanelLayout.Kind.GAP, PanelLayout.Align.LEFT, null, null,
+                        FOREIGN_MODEL_OVERFLOW),
+                layout, accent, false, stack, Component.empty(), badges, width)));
+
+        if (name != null) into.add(name);
+    }
 
     /**
      * Where another tooltip mod put its item model, or -1 when there is none.
