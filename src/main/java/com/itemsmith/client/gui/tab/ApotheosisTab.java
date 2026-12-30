@@ -558,7 +558,7 @@ public final class ApotheosisTab implements EditorTab {
         }
 
         if (!gear.setsSockets()) {
-            g.drawString(font, translate("itemsmith.apotheosis.no_sockets"),
+            g.drawString(font, fitTo(font, translate("itemsmith.apotheosis.no_sockets"), leftWidth),
                     leftX, slotTop + 3, Theme.TEXT_MUTE, true);
             return;
         }
@@ -611,7 +611,8 @@ public final class ApotheosisTab implements EditorTab {
             String key = affixFilter.isBlank()
                     ? "itemsmith.apotheosis.none_fit"
                     : "itemsmith.apotheosis.no_match";
-            g.drawString(font, translate(key), rightX, affixTop + 2, Theme.TEXT_MUTE, true);
+            g.drawString(font, fitTo(font, translate(key), rightWidth), rightX, affixTop + 2,
+                    Theme.TEXT_MUTE, true);
         }
     }
 

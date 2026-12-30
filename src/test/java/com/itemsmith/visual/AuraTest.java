@@ -139,4 +139,32 @@ class AuraTest {
         assertFalse(AuraStorage.mayHaveAura(ItemStack.EMPTY));
     }
 
+    @Test
+    @DisplayName("a place keeps its own look, and only that place")
+    void placeKeepsItsOwnLook() {
+        Aura aura = new Aura();
+        aura.density(3);
+        aura.separate(Aura.Place.DROPPED).density(9);
+
+        Aura back = Aura.fromTag(aura.toTag());
+
+        assertEquals(9, back.at(Aura.Place.DROPPED).density());
+        assertEquals(3, back.at(Aura.Place.HELD).density());
+        assertFalse(back.at(Aura.Place.DROPPED).hasOwn(Aura.Place.DROPPED));
+
+        back.share(Aura.Place.DROPPED);
+        assertEquals(3, back.at(Aura.Place.DROPPED).density());
+    }
+
+    @Test
+    @DisplayName("looks written by hand do not nest")
+    void looksDoNotNest() {
+        CompoundTag inner = new Aura().toTag();
+        inner.put("own_held", new Aura().toTag());
+        CompoundTag tag = new Aura().toTag();
+        tag.put("own_worn", inner);
+
+        assertFalse(Aura.fromTag(tag).at(Aura.Place.WORN).hasOwn(Aura.Place.HELD));
+    }
+
 }

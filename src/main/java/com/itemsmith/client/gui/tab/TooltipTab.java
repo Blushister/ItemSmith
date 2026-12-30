@@ -762,6 +762,9 @@ public final class TooltipTab implements EditorTab {
 
         // The positioner offsets by (+12, -12) from the point it is given, so the anchor is
         // walked back by the same amount to land the window where the section wants it.
+        // A tooltip that would leave the screen is moved back up, over the settings.
+        if (y + PREVIEW_H - CAPTION_H > g.guiHeight()) return;
+
         g.renderTooltip(font, preview, leftX - 12, y + 12);
     }
 

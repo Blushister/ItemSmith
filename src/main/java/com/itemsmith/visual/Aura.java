@@ -54,7 +54,42 @@ public final class Aura {
     /** Which sound layers are on. Empty by default: an item is silent until told otherwise. */
     private final java.util.EnumSet<AuraSound> sounds = java.util.EnumSet.noneOf(AuraSound.class);
 
+    /** The three places an aura can show, each of which may have a look of its own. */
+    public enum Place {
+        HELD, WORN, DROPPED;
+
+        private String key() {
+            return "own_" + name().toLowerCase(java.util.Locale.ROOT);
+        }
+    }
+
+    /** Looks that replace this one in a given place. They never carry any of their own. */
+    private final java.util.EnumMap<Place, Aura> own = new java.util.EnumMap<>(Place.class);
+
     public Aura() {}
+
+    /** What to draw there: the place's own look, or else this one. */
+    public Aura at(Place place) {
+        return own.getOrDefault(place, this);
+    }
+
+    public boolean hasOwn(Place place) {
+        return own.containsKey(place);
+    }
+
+    /** The place's own look, started as a copy of this one the first time it is asked for. */
+    public Aura separate(Place place) {
+        return own.computeIfAbsent(place, p -> read(toTag()));
+    }
+
+    /** Puts a place back on the shared look. */
+    public void share(Place place) {
+        own.remove(place);
+    }
+
+    public void shareAll() {
+        own.clear();
+    }
 
     // -- accessors -----------------------------------------------------------
 
@@ -174,6 +209,7 @@ public final class Aura {
             for (AuraSound sound : sounds) list.add(net.minecraft.nbt.StringTag.valueOf(sound.id()));
             tag.put("sounds", list);
         }
+        own.forEach((place, look) -> tag.put(place.key(), look.toTag()));
         return tag;
     }
 
@@ -184,6 +220,18 @@ public final class Aura {
      * version -- lands inside the same bounds the editor enforces.</p>
      */
     public static Aura fromTag(CompoundTag tag) {
+        Aura aura = read(tag);
+        // One level only: a hand-written tag cannot nest looks without end.
+        for (Place place : Place.values()) {
+            if (tag.contains(place.key())) {
+                aura.own.put(place, read(tag.getCompound(place.key())));
+            }
+        }
+        return aura;
+    }
+
+    /** One look, without the per-place ones. */
+    private static Aura read(CompoundTag tag) {
         Aura aura = new Aura();
         aura.particle(tag.getString("particle"));
 

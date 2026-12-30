@@ -2,6 +2,7 @@ package com.itemsmith.client.gui.tab;
 
 import com.itemsmith.client.color.ColorPicker;
 import com.itemsmith.client.color.GradientBuilder;
+import com.itemsmith.client.gui.Columns;
 import com.itemsmith.client.gui.EditorScreen;
 import com.itemsmith.client.gui.EditorTab;
 import com.itemsmith.client.gui.Metrics;
@@ -9,6 +10,7 @@ import com.itemsmith.client.gui.Theme;
 import com.itemsmith.client.gui.widget.ChannelSlider;
 import com.itemsmith.client.gui.widget.ColorChip;
 import com.itemsmith.client.gui.widget.ColorSwatch;
+import com.itemsmith.client.gui.widget.SkinCell;
 import com.itemsmith.client.gui.widget.SmithButton;
 import com.itemsmith.client.gui.widget.SmithEditBox;
 import com.itemsmith.client.gui.widget.SmithToggle;
@@ -17,6 +19,7 @@ import com.itemsmith.permission.PermissionNodes;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
@@ -84,15 +87,21 @@ public final class AppearanceTab implements EditorTab {
     private int skinCaptionY;
 
     /** Skins per row in the picker, plus one cell for "the item's own shape". */
-    private static final int SKIN_COLUMNS = 3;
-    /** Server shapes per page: page 0 is the shipped set, the rest are the server's. */
-    private static final int CUSTOM_PER_PAGE = 15;
-    private int skinPage;
+    private static final int SKIN_CELL = 30;
+    private static final int SKIN_GAP = 3;
+    /** Past this many shapes, finding one by eye wants a filter. */
+    private static final int SKIN_SEARCH_FROM = 24;
+    private String skinFilter = "";
     private int rarityRowY;
     private int glintRowY;
     private int dyeRowY;
     private int modelRowY;
     private int emptyLoreY = -1;
+
+    @Override
+    public Center center() {
+        return Center.ITEM;
+    }
 
     @Override
     public String labelKey() {
@@ -113,15 +122,11 @@ public final class AppearanceTab implements EditorTab {
                 + CAPTION_H + loreRows * ROW_H + FIELD_H + GAP + 2
                 + CAPTION_H + ROW_H * 4;
 
-        int skinRows = (com.itemsmith.visual.ItemSkin.ALL.size() + 1 + SKIN_COLUMNS - 1)
-                / SKIN_COLUMNS
-                + (com.itemsmith.visual.ItemSkin.customSkins().isEmpty() ? 0 : 1);
-
         int right = CAPTION_H + (SWATCH + 2) * 2 + 4
                 + (FIELD_H + 3) * 3 + 1
                 + FIELD_H + GAP + 2
                 + CAPTION_H + FIELD_H + 4 + FIELD_H
-                + GAP + CAPTION_H + skinRows * ROW_H;
+                + GAP + skinsHeight(Columns.of(0, width, 55).rightWidth());
 
         return Math.max(left, right);
     }
@@ -130,11 +135,14 @@ public final class AppearanceTab implements EditorTab {
     public void layout(EditorScreen screen, EditorState state, int x, int y, int width, int height) {
         boolean editable = state.may(PermissionNodes.APPEARANCE);
 
-        leftWidth = (width - GAP) * 55 / 100;
-        rightWidth = width - GAP - leftWidth;
-        leftX = x;
-        rightX = x + leftWidth + GAP;
-        labelWidth = Metrics.labelColumn(leftWidth);
+        Columns columns = Columns.of(x, width, 55);
+        leftWidth = columns.leftWidth();
+        rightWidth = columns.rightWidth();
+        leftX = columns.leftX();
+        rightX = columns.rightX();
+        // Between the item and the edge the labels need more room than their fields.
+        labelWidth = Columns.wide(width) ? Math.min(100, leftWidth - 56)
+                : Metrics.labelColumn(leftWidth);
 
         paneTop = y;
         clampTarget(state);
@@ -390,62 +398,87 @@ public final class AppearanceTab implements EditorTab {
     /**
      * The shape picker.
      *
-     * <p>A grid of the shipped skins with the item's own shape as the first cell, drawn as
-     * the item itself so the choice is between pictures rather than names. Everything else
-     * on this tab restyles a vanilla model; this is the one control that replaces it.</p>
+     * <p>Every shape there is, the item's own first and the server's last, each drawn as the
+     * item itself. The grid takes the columns the pane allows and as many rows as it needs:
+     * a server may add any number of models.</p>
      */
     private int layoutSkins(EditorScreen screen, EditorState state, int top, boolean editable) {
         skinCaptionY = top;
         int y = top + CAPTION_H;
 
-        int cellW = (rightWidth - (SKIN_COLUMNS - 1) * 3) / SKIN_COLUMNS;
-        var current = state.skin();
-
-        java.util.List<com.itemsmith.visual.ItemSkin> cells = new ArrayList<>();
-        cells.add(null);
-
-        var server = com.itemsmith.visual.ItemSkin.customSkins();
-        int pages = 1 + (server.size() + CUSTOM_PER_PAGE - 1) / CUSTOM_PER_PAGE;
-        if (skinPage >= pages) skinPage = 0;
-        if (skinPage == 0) {
-            cells.addAll(com.itemsmith.visual.ItemSkin.ALL);
-        } else {
-            int from = (skinPage - 1) * CUSTOM_PER_PAGE;
-            cells.addAll(server.subList(from, Math.min(server.size(), from + CUSTOM_PER_PAGE)));
+        if (skinCount() > SKIN_SEARCH_FROM) {
+            SmithEditBox search = new SmithEditBox(screen.fontRef(), rightX + 2, y,
+                    rightWidth - 4, FIELD_H, Component.literal(""));
+            search.setMaxLength(32);
+            search.setValue(skinFilter);
+            search.setHint(Component.translatable("itemsmith.skin.search")
+                    .withStyle(s -> s.withColor(Theme.TEXT_MUTE)));
+            search.setResponder(value -> {
+                skinFilter = value;
+                screen.refreshLayout();
+            });
+            screen.addTabWidget(search);
+            y += ROW_H;
         }
+
+        var current = state.skin();
+        int columns = skinColumns(rightWidth);
+        List<com.itemsmith.visual.ItemSkin> cells = skins();
 
         for (int i = 0; i < cells.size(); i++) {
             var skin = cells.get(i);
-            int bx = rightX + (i % SKIN_COLUMNS) * (cellW + 3);
-            int by = y + (i / SKIN_COLUMNS) * ROW_H;
+            int bx = rightX + 2 + (i % columns) * (SKIN_CELL + SKIN_GAP);
+            int by = y + (i / columns) * (SKIN_CELL + SKIN_GAP);
 
-            Component label = skin == null
-                    ? Component.translatable("itemsmith.skin.none")
-                    : skin.label();
-            boolean chosen = java.util.Objects.equals(skin, current);
+            Component name = skinName(skin);
+            ItemStack icon = state.original().copyWithCount(1);
+            com.itemsmith.visual.SkinStorage.write(icon, skin);
 
-            SmithButton button = chosen
-                    ? SmithButton.accent(bx, by, cellW, FIELD_H, label, () -> {})
-                    : SmithButton.neutral(bx, by, cellW, FIELD_H, label, () -> {
+            SkinCell cell = new SkinCell(bx, by, SKIN_CELL, icon, name,
+                    java.util.Objects.equals(skin, current), () -> {
                         state.skin(skin);
                         screen.refreshLayout();
                     });
-            button.enabled(editable);
-            screen.addTabWidget(button);
+            cell.active = editable;
+            screen.addTabWidget(cell);
+            screen.addTip(bx, by, SKIN_CELL, SKIN_CELL, name.getString());
         }
 
-        int rows = (cells.size() + SKIN_COLUMNS - 1) / SKIN_COLUMNS;
-        int bottom = y + rows * ROW_H;
+        int rows = (cells.size() + columns - 1) / columns;
+        return y + rows * (SKIN_CELL + SKIN_GAP);
+    }
 
-        if (pages > 1) {
-            screen.addTabWidget(SmithButton.neutral(rightX, bottom, rightWidth, FIELD_H,
-                    Component.translatable("itemsmith.skin.page", skinPage + 1, pages), () -> {
-                        skinPage = (skinPage + 1) % pages;
-                        screen.refreshLayout();
-                    }));
-            bottom += ROW_H;
-        }
-        return bottom;
+    private static int skinCount() {
+        return com.itemsmith.visual.ItemSkin.ALL.size()
+                + com.itemsmith.visual.ItemSkin.customSkins().size() + 1;
+    }
+
+    private static int skinColumns(int paneWidth) {
+        return Math.max(1, (paneWidth - 4 + SKIN_GAP) / (SKIN_CELL + SKIN_GAP));
+    }
+
+    private int skinsHeight(int paneWidth) {
+        int columns = skinColumns(paneWidth);
+        int rows = (skins().size() + columns - 1) / columns;
+        return CAPTION_H + (skinCount() > SKIN_SEARCH_FROM ? ROW_H : 0)
+                + rows * (SKIN_CELL + SKIN_GAP);
+    }
+
+    /** The item's own shape, then every skin whose name matches the filter. */
+    private List<com.itemsmith.visual.ItemSkin> skins() {
+        String wanted = skinFilter.trim().toLowerCase(Locale.ROOT);
+        List<com.itemsmith.visual.ItemSkin> found = new ArrayList<>();
+        if (wanted.isEmpty()) found.add(null);
+
+        for (var skin : com.itemsmith.visual.ItemSkin.ALL) found.add(skin);
+        found.addAll(com.itemsmith.visual.ItemSkin.customSkins());
+        found.removeIf(skin -> skin != null
+                && !skinName(skin).getString().toLowerCase(Locale.ROOT).contains(wanted));
+        return found;
+    }
+
+    private static Component skinName(com.itemsmith.visual.ItemSkin skin) {
+        return skin == null ? Component.translatable("itemsmith.skin.none") : skin.label();
     }
 
     // -- captions and static text --------------------------------------------
@@ -485,7 +518,8 @@ public final class AppearanceTab implements EditorTab {
         Theme.section(g, font,
                 translate("itemsmith.ui.section.color") + " — " + targetLabel(),
                 rightX + 2, colourCaptionY, rightWidth - 4);
-        Theme.section(g, font, translate("itemsmith.ui.section.skin"),
+        Theme.section(g, font, translate("itemsmith.ui.section.skin") + " — "
+                        + skinName(state.skin()).getString(),
                 rightX, skinCaptionY, rightWidth);
         Theme.section(g, font, translate("itemsmith.ui.section.gradient"),
                 rightX + 2, gradientCaptionY, rightWidth - 4);

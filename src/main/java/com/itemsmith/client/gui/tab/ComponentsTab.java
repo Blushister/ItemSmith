@@ -1,5 +1,6 @@
 package com.itemsmith.client.gui.tab;
 
+import com.itemsmith.client.gui.Columns;
 import com.itemsmith.client.gui.EditorScreen;
 import com.itemsmith.client.gui.EditorTab;
 import com.itemsmith.client.gui.Metrics;
@@ -51,16 +52,22 @@ public final class ComponentsTab implements EditorTab {
     private int leftWidth;
     private int rightWidth;
     private int labelWidth;
+    private boolean centered;
 
     private int foodCaptionY;
     private int potionCaptionY;
     private int flagsCaptionY;
     private final int[] foodRowY = new int[3];
-    private final int[] flagRowY = new int[3];
+    private final int[] flagRowY = new int[6];
     private int rulesCaptionY;
     private final int[] ruleRowY = new int[3];
     private int currentPotionY;
     private int noMatchY = -1;
+
+    @Override
+    public Center center() {
+        return Center.ITEM;
+    }
 
     @Override
     public String labelKey() {
@@ -76,7 +83,7 @@ public final class ComponentsTab implements EditorTab {
     public int requiredHeight(EditorState state, int width) {
         int left = CAPTION_H + ROW_H * 3 + GAP
                 + CAPTION_H + ROW_H + FIELD_H + 4 + MAX_SUGGESTIONS * ROW_H;
-        int right = CAPTION_H + ROW_H * 3 + GAP + CAPTION_H + ROW_H * 3;
+        int right = CAPTION_H + ROW_H * 6 + GAP + CAPTION_H + ROW_H * 3;
         return Math.max(left, right);
     }
 
@@ -84,14 +91,17 @@ public final class ComponentsTab implements EditorTab {
     public void layout(EditorScreen screen, EditorState state, int x, int y, int width, int height) {
         boolean editable = state.may(PermissionNodes.COMPONENTS);
 
-        leftWidth = (width - GAP) * 55 / 100;
-        rightWidth = width - GAP - leftWidth;
-        leftX = x;
-        rightX = x + leftWidth + GAP;
-        labelWidth = Metrics.labelColumn(leftWidth);
+        Columns columns = Columns.of(x, width, 55);
+        leftWidth = columns.leftWidth();
+        rightWidth = columns.rightWidth();
+        leftX = columns.leftX();
+        rightX = columns.rightX();
+        // Between the item and the edge the labels need the room, and a switch very little.
+        labelWidth = Columns.wide(width) ? leftWidth - 30 : Metrics.labelColumn(leftWidth);
 
         paneTop = y;
         layoutFoodAndPotion(screen, state, y, editable);
+        centered = Columns.wide(width);
         layoutFlags(screen, state, y, editable);
     }
 
@@ -186,7 +196,8 @@ public final class ComponentsTab implements EditorTab {
         flagsCaptionY = y;
         y += CAPTION_H;
 
-        int valueX = rightX + Math.min(84, rightWidth / 2) + 4;
+        int valueX = centered ? rightX + rightWidth - 30
+                : rightX + Math.min(84, rightWidth / 2) + 4;
         int valueW = rightX + rightWidth - valueX - 2;
 
         flagRowY[0] = y;
@@ -198,6 +209,30 @@ public final class ComponentsTab implements EditorTab {
         y += ROW_H;
 
         flagRowY[1] = y;
+        boolean hideAttributes = state.hideAttributes();
+        screen.addTabWidget(toggle(valueX, y, valueW, hideAttributes, editable, () -> {
+            state.hideAttributes(!hideAttributes);
+            screen.refreshLayout();
+        }));
+        y += ROW_H;
+
+        flagRowY[2] = y;
+        boolean hideEnchantments = state.hideEnchantments();
+        screen.addTabWidget(toggle(valueX, y, valueW, hideEnchantments, editable, () -> {
+            state.hideEnchantments(!hideEnchantments);
+            screen.refreshLayout();
+        }));
+        y += ROW_H;
+
+        flagRowY[3] = y;
+        boolean hideUnbreakable = state.hideUnbreakable();
+        screen.addTabWidget(toggle(valueX, y, valueW, hideUnbreakable, editable, () -> {
+            state.hideUnbreakable(!hideUnbreakable);
+            screen.refreshLayout();
+        }));
+        y += ROW_H;
+
+        flagRowY[4] = y;
         boolean hideAdditional = state.hideAdditionalTooltip();
         screen.addTabWidget(toggle(valueX, y, valueW, hideAdditional, editable, () -> {
             state.hideAdditionalTooltip(!hideAdditional);
@@ -205,7 +240,7 @@ public final class ComponentsTab implements EditorTab {
         }));
         y += ROW_H;
 
-        flagRowY[2] = y;
+        flagRowY[5] = y;
         boolean hideAll = state.hideTooltip();
         screen.addTabWidget(toggle(valueX, y, valueW, hideAll, editable, () -> {
             state.hideTooltip(!hideAll);
@@ -289,6 +324,9 @@ public final class ComponentsTab implements EditorTab {
 
         String[] flagLabels = {
                 "itemsmith.ui.field.fire_resistant",
+                "itemsmith.ui.field.hide_attributes",
+                "itemsmith.ui.field.hide_enchantments",
+                "itemsmith.ui.field.hide_unbreakable",
                 "itemsmith.ui.field.hide_extra",
                 "itemsmith.ui.field.hide_tooltip"};
         for (int i = 0; i < flagLabels.length; i++) {

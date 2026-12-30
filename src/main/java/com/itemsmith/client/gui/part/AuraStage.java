@@ -121,7 +121,8 @@ public final class AuraStage {
         g.fill(x, y, x + width, y + STAGE_H, Theme.SLOT_BG);
         Theme.sunken(g, x, y, width, STAGE_H);
 
-        Aura aura = state.aura();
+        Aura shared = state.aura();
+        Aura aura = shared == null ? null : shared.at(Aura.Place.valueOf(where.name()));
         if (aura == null) {
             g.drawString(font, translate("itemsmith.preview.no_aura"), x + 6, y + 6,
                     Theme.TEXT_MUTE, true);

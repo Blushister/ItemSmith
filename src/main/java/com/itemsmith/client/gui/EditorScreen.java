@@ -10,11 +10,13 @@ import com.itemsmith.client.gui.tab.RawNbtTab;
 import com.itemsmith.client.gui.tab.StatsTab;
 import com.itemsmith.client.gui.widget.SmithButton;
 import com.itemsmith.client.state.EditorState;
+import com.itemsmith.client.state.StyleClipboard;
 import com.itemsmith.network.ApplyEditPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -128,6 +130,11 @@ public final class EditorScreen extends Screen {
         addWidget(widget);
     }
 
+    /** The top of the scrolled area, for a part that must not move with it. */
+    public int contentTop() {
+        return contentTop;
+    }
+
     /** Registers a widget outside the scrolling area -- footer buttons and the like. */
     private void addChromeWidget(AbstractWidget widget) {
         chromeWidgets.add(widget);
@@ -181,9 +188,37 @@ public final class EditorScreen extends Screen {
      */
     private ItemStack previewStack = ItemStack.EMPTY;
 
+    private int age;
+    private boolean restoring;
+
+    /** Typing does not rebuild the screen, so the item on show is refreshed on its own. */
+    @Override
+    public void tick() {
+        if (++age % 5 == 0) previewStack = state.toStack();
+    }
+
+    /**
+     * Rebuilds the screen. A search box rebuilds it on every letter, so whichever field was
+     * being typed in gets the keyboard back.
+     */
     public void refreshLayout() {
+        // Moving the cursor below tells the field its text changed, which asks for a rebuild.
+        if (restoring) return;
+
         previewStack = state.toStack();
+        EditBox typing = getFocused() instanceof EditBox box ? box : null;
         rebuildWidgets();
+        if (typing == null) return;
+
+        for (AbstractWidget widget : tabWidgets) {
+            if (widget instanceof EditBox box && box.getX() == typing.getX() && box.getY() == typing.getY()) {
+                setFocused(box);
+                restoring = true;
+                box.moveCursorTo(typing.getCursorPosition(), false);
+                restoring = false;
+                return;
+            }
+        }
     }
 
     /** Shows the server's verdict. A refusal keeps the screen open so the work is not lost. */
@@ -226,22 +261,28 @@ public final class EditorScreen extends Screen {
         int roomForPreview = footerY - afterTabs - 60;
         previewLoreLines = roomForPreview >= TooltipPreview.heightFor(state, 3) ? 3
                 : roomForPreview >= TooltipPreview.heightFor(state, 1) ? 1 : 0;
-        previewHeight = TooltipPreview.heightFor(state, previewLoreLines);
+        EditorTab tab = tabs.get(activeTab);
+        // With the item in the middle there is nothing left for a strip above to show.
+        boolean columned = tab.center() != EditorTab.Center.NONE;
+        // These tabs keep the scrollbar's room whether it shows or not: their height and their
+        // layout must be worked out on the same width, or the last row of skins gets cut off.
+        int usable = columned ? innerW - SCROLLBAR_W - 3 : innerW;
+        boolean centered = columned && Columns.wide(usable);
+        previewHeight = centered ? 0 : TooltipPreview.heightFor(state, previewLoreLines);
         previewY = afterTabs;
 
-        contentTop = previewY + previewHeight + 6;
+        contentTop = centered ? afterTabs + 5 : previewY + previewHeight + 6;
         contentBottom = footerY - 3;
 
-        EditorTab tab = tabs.get(activeTab);
         int visibleHeight = Math.max(0, contentBottom - contentTop);
-        int required = tab.requiredHeight(state, innerW);
+        int required = tab.requiredHeight(state, usable);
         contentOverflow = Math.max(0, required - visibleHeight);
         contentScroll = Mth.clamp(contentScroll, 0, contentOverflow);
 
-        int contentWidth = innerW - (contentOverflow > 0 ? SCROLLBAR_W + 3 : 0);
+        int contentWidth = columned || contentOverflow == 0 ? usable : innerW - SCROLLBAR_W - 3;
         tab.layout(this, state, innerX, contentTop - contentScroll, contentWidth, required);
 
-        int buttonW = Math.min(74, (innerW - 12) / 2);
+        int buttonW = Math.min(74, (innerW - 16) / 5);
         int buttonY = footerY + (FOOTER_H - 15) / 2;
         // Applying an unparsable raw tag would silently drop data, so the button is closed
         // off entirely rather than letting the server refuse the packet later.
@@ -258,6 +299,21 @@ public final class EditorScreen extends Screen {
         addChromeWidget(SmithButton.neutral(gx + PAD, buttonY, buttonW, 15,
                 Component.translatable("itemsmith.template.button"),
                 () -> Minecraft.getInstance().setScreen(new TemplateScreen(this, state))));
+
+        addChromeWidget(SmithButton.neutral(gx + PAD + buttonW + 4, buttonY, buttonW, 15,
+                Component.translatable("itemsmith.style.copy"), () -> {
+                    StyleClipboard.copy(state);
+                    status = Component.translatable("itemsmith.style.copied");
+                    statusColor = Theme.TEXT_DIM;
+                    refreshLayout();
+                }));
+        addChromeWidget(SmithButton.neutral(gx + PAD + (buttonW + 4) * 2, buttonY, buttonW, 15,
+                Component.translatable("itemsmith.style.paste"), () -> {
+                    StyleClipboard.paste(state);
+                    status = Component.translatable("itemsmith.style.pasted");
+                    statusColor = Theme.TEXT_DIM;
+                    refreshLayout();
+                }).enabled(!StyleClipboard.isEmpty()));
     }
 
     /**
@@ -279,7 +335,14 @@ public final class EditorScreen extends Screen {
         int budget = available - gaps - padding * tabs.size();
         boolean truncate = budget < labelTotal;
 
-        int cursor = x;
+        int total = gaps;
+        for (EditorTab tab : tabs) {
+            String label = Component.translatable(tab.labelKey()).getString();
+            if (truncate) label = font.plainSubstrByWidth(label, Math.max(8, budget / tabs.size()));
+            total += font.width(label) + padding;
+        }
+
+        int cursor = x + Math.max(0, (available - total) / 2);
         for (int i = 0; i < tabs.size(); i++) {
             String label = Component.translatable(tabs.get(i).labelKey()).getString();
             if (truncate) {
@@ -325,8 +388,10 @@ public final class EditorScreen extends Screen {
         renderHeader(g);
         renderTabStrip(g, mouseX, mouseY);
 
-        TooltipPreview.render(g, font, state, gx + PAD, previewY,
-                guiWidth - PAD * 2, previewHeight, previewLoreLines);
+        if (previewHeight > 0) {
+            TooltipPreview.render(g, font, state, gx + PAD, previewY,
+                    guiWidth - PAD * 2, previewHeight, previewLoreLines);
+        }
 
         // Everything scrollable is clipped: a half-scrolled row must not spill over the
         // preview above it or the footer below.
@@ -337,6 +402,13 @@ public final class EditorScreen extends Screen {
         }
         g.disableScissor();
 
+        // Outside the scrolled area: the item stays put while the columns move.
+        if (previewHeight == 0 && tabs.get(activeTab).center() == EditorTab.Center.ITEM) {
+            Columns columns = Columns.of(gx + PAD, guiWidth - PAD * 2 - SCROLLBAR_W - 3, 50);
+            ItemStage.render(g, font, previewStack, columns.centerX(), contentTop - 5,
+                    columns.centerWidth(), contentBottom - contentTop + 5);
+        }
+
         renderScrollbar(g);
         renderFooter(g);
 
@@ -344,7 +416,20 @@ public final class EditorScreen extends Screen {
             widget.render(g, mouseX, mouseY, partialTick);
         }
 
+        renderStatus(g);
         renderTip(g, mouseX, mouseY);
+    }
+
+    /** A line across the foot of the content: the footer itself is full of buttons. */
+    private void renderStatus(GuiGraphics g) {
+        if (status.getString().isEmpty()) return;
+
+        int y = gy + guiHeight - FOOTER_H - 11;
+        g.pose().pushPose();
+        g.pose().translate(0.0F, 0.0F, 300.0F);
+        g.fill(gx + 1, y, gx + guiWidth - 1, y + 11, Theme.BG_0);
+        g.drawString(font, status.getString(), gx + PAD, y + 2, statusColor, true);
+        g.pose().popPose();
     }
 
     /** The explanation for whatever the pointer is resting on, drawn above everything. */
@@ -449,25 +534,18 @@ public final class EditorScreen extends Screen {
             boolean hovered = tab.hit(mouseX, mouseY);
 
             int left = tab.x();
-            int right = tab.x() + tab.width();
-            int top = tab.y();
-            int bottom = tab.y() + tab.height();
+            int top = tab.y() + 2;
+            int width = tab.width();
+            int height = tab.height() - 3;
 
-            if (active) {
-                // Same fill as the panel below and no bottom edge: the tab and its page are
-                // one surface.
-                g.fill(left, top, right, bottom + 1, Theme.BG_1);
-                g.fill(left, top, right, top + 2, Theme.ACCENT);
-                g.fill(left, top, left + 1, bottom, Theme.ACCENT_LO);
-                g.fill(right - 1, top, right, bottom, Theme.ACCENT_LO);
-            } else {
-                g.fill(left, top + 2, right, bottom, hovered ? Theme.BG_2 : Theme.BG_1);
-                g.fill(left, bottom - 1, right, bottom, Theme.ACCENT_LO);
-                if (hovered) g.fill(left, top + 2, right, top + 3, Theme.accentTint(0x60));
-            }
+            g.fill(left, top, left + width, top + height,
+                    active ? Theme.ACCENT : hovered ? Theme.BG_3 : Theme.BG_2);
+            Theme.raised(g, left, top, width, height);
+            Theme.outline(g, left, top, width, height, active ? Theme.ACCENT_HI : Theme.ACCENT_LO);
 
-            g.drawCenteredString(font, tabLabel(tab), left + tab.width() / 2, top + 6,
-                    active ? Theme.ACCENT_HI : Theme.TEXT_DIM);
+            String label = tabLabel(tab);
+            g.drawString(font, label, left + (width - font.width(label)) / 2, top + 4,
+                    active ? Theme.BG_0 : Theme.TEXT, !active);
         }
     }
 
@@ -496,9 +574,6 @@ public final class EditorScreen extends Screen {
         g.fill(gx + 1, footerY, gx + guiWidth - 1, gy + guiHeight - 1, Theme.BG_0);
         g.fill(gx + 1, footerY, gx + guiWidth - 1, footerY + 1, Theme.ACCENT_LO);
 
-        if (!status.getString().isEmpty()) {
-            g.drawString(font, status.getString(), gx + PAD, footerY + 8, statusColor, true);
-        }
     }
 
     // -- input ---------------------------------------------------------------

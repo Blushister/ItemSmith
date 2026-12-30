@@ -99,7 +99,15 @@ public final class SmithButton extends AbstractButton {
                 .isLeftPressed() ? 1 : 0;
 
         var font = Minecraft.getInstance().font;
-        g.drawCenteredString(font, getMessage(), x + w / 2, y + (h - 8) / 2 + press, text);
+        // A narrow column must cut a long name rather than let it run over its neighbour.
+        Component shown = getMessage();
+        if (font.width(shown) > w - 4) {
+            shown = Component.literal(
+                    font.plainSubstrByWidth(shown.getString(), w - 4 - font.width("..")) + "..");
+        }
+        // Dark text on copper takes no shadow: it only smears the letters.
+        g.drawString(font, shown, x + (w - font.width(shown)) / 2, y + (h - 8) / 2 + press, text,
+                !(active && variant == Variant.ACCENT));
     }
 
     @Override

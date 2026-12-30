@@ -1,5 +1,6 @@
 package com.itemsmith.client.gui.tab;
 
+import com.itemsmith.client.gui.Columns;
 import com.itemsmith.client.gui.EditorScreen;
 import com.itemsmith.client.gui.EditorTab;
 import com.itemsmith.client.gui.Metrics;
@@ -45,7 +46,7 @@ public final class AuraTab implements EditorTab {
     private static final int GAP = Metrics.GAP;
 
     /** Rows of pattern buttons; the enum is nine long, so three by three. */
-    private static final int PATTERN_COLUMNS = 3;
+    private int patternColumns = 3;
 
     private static final int SWATCH = 12;
 
@@ -59,6 +60,9 @@ public final class AuraTab implements EditorTab {
 
     private String particleFilter = "";
 
+    /** The place whose look the controls edit; null for the one all places share. */
+    private Aura.Place editing;
+
     private int leftX;
     private int rightX;
     private int leftWidth;
@@ -66,7 +70,6 @@ public final class AuraTab implements EditorTab {
     private int labelWidth;
 
     private int paneTop;
-    private int stageTop;
     private int patternCaptionY;
     private int patternTop;
     private int particleCaptionY;
@@ -86,6 +89,11 @@ public final class AuraTab implements EditorTab {
     private int suggestionCount;
 
     @Override
+    public Center center() {
+        return Center.OWN;
+    }
+
+    @Override
     public String labelKey() {
         return "itemsmith.ui.tab.aura";
     }
@@ -100,7 +108,9 @@ public final class AuraTab implements EditorTab {
 
     @Override
     public int requiredHeight(EditorState state, int width) {
-        int patternRows = (AuraPattern.values().length + PATTERN_COLUMNS - 1) / PATTERN_COLUMNS;
+        // Names such as "Constellation" do not fit three abreast between the item and the edge.
+        patternColumns = particleColumns = Columns.wide(width) ? 2 : 3;
+        int patternRows = (AuraPattern.values().length + patternColumns - 1) / patternColumns;
 
         int left = CAPTION_H + patternRows * ROW_H + GAP
                 + CAPTION_H + ROW_H + particleRows() * ROW_H + GAP
@@ -109,12 +119,13 @@ public final class AuraTab implements EditorTab {
                 + CAPTION_H + ROW_H + SWATCH + 4 + ROW_H * 3 + GAP
                 + CAPTION_H + ROW_H * 3 + GAP
                 + CAPTION_H + ROW_H * AuraSound.values().length;
-        return Math.max(left, right) + GAP + AuraStage.height();
+        return ROW_H + GAP + Math.max(left, right)
+                + (Columns.wide(width) ? 0 : GAP + AuraStage.height());
     }
 
     /** What the controls occupy, so the stage knows where to start. */
     private int controlsHeight(EditorState state, int width) {
-        return requiredHeight(state, width) - GAP - AuraStage.height();
+        return requiredHeight(state, width) - (Columns.wide(width) ? 0 : GAP + AuraStage.height());
     }
 
     /**
@@ -124,14 +135,14 @@ public final class AuraTab implements EditorTab {
      * eighth: the six added most recently existed, were registered, and could not be reached
      * without already knowing their names. A grid shows the lot, and the tab scrolls.</p>
      */
-    private static final int PARTICLE_COLUMNS = 3;
+    private int particleColumns = 3;
 
     /** Far more than the catalogue holds. A cap here is a particle nobody can find. */
     private static final int PARTICLE_LIMIT = 96;
 
     private int particleRows() {
         int found = matches().size();
-        return (found + PARTICLE_COLUMNS - 1) / PARTICLE_COLUMNS;
+        return (found + particleColumns - 1) / particleColumns;
     }
 
     private List<String> matches() {
@@ -144,12 +155,16 @@ public final class AuraTab implements EditorTab {
     public void layout(EditorScreen screen, EditorState state, int x, int y, int width, int height) {
         boolean editable = state.may(PermissionNodes.VISUALS);
 
-        leftWidth = (width - GAP) * 52 / 100;
-        rightWidth = width - GAP - leftWidth;
-        leftX = x;
-        rightX = x + leftWidth + GAP;
+        Columns columns = Columns.of(x, width, 52);
+        leftWidth = columns.leftWidth();
+        rightWidth = columns.rightWidth();
+        leftX = columns.leftX();
+        rightX = columns.rightX();
         labelWidth = Metrics.labelColumn(rightWidth);
         paneTop = y;
+
+        layoutPlaces(screen, state, x, y, width, editable);
+        y += ROW_H + GAP;
 
         layoutPatterns(screen, state, y, editable);
         layoutParticle(screen, state, editable);
@@ -158,8 +173,60 @@ public final class AuraTab implements EditorTab {
         layoutWhere(screen, state, editable);
         layoutSounds(screen, state, editable);
 
-        stageTop = y + controlsHeight(state, width) + GAP;
-        stage.layout(screen, x, stageTop, width);
+        if (Columns.wide(width)) {
+            // In the middle, and staying there while the columns scroll.
+            stage.layout(screen, columns.centerX(), screen.contentTop() + ROW_H + GAP,
+                    columns.centerWidth());
+        } else {
+            stage.layout(screen, x, y + controlsHeight(state, width) - ROW_H, width);
+        }
+    }
+
+    /** Which look is being edited: the shared one, or one place's own. */
+    private void layoutPlaces(EditorScreen screen, EditorState state, int x, int y, int width,
+                              boolean editable) {
+        Aura aura = state.aura();
+        Aura.Place[] places = Aura.Place.values();
+        String[] keys = {"itemsmith.aura.held", "itemsmith.aura.worn", "itemsmith.aura.dropped"};
+
+        int reset = 56;
+        int cellW = (width - reset - 4 * 3) / (places.length + 1);
+
+        for (int i = 0; i <= places.length; i++) {
+            Aura.Place place = i == 0 ? null : places[i - 1];
+            String text = translate(i == 0 ? "itemsmith.aura.shared" : keys[i - 1]);
+            if (place != null && aura != null && aura.hasOwn(place)) text += " •";
+
+            Component label = Component.literal(text);
+            int bx = x + i * (cellW + 3);
+            screen.addTabWidget(place == editing
+                    ? SmithButton.accent(bx, y, cellW, FIELD_H, label, () -> {})
+                    : SmithButton.neutral(bx, y, cellW, FIELD_H, label, () -> {
+                        editing = place;
+                        particleFilter = "";
+                        screen.refreshLayout();
+                    }));
+            screen.addTip(bx, y, cellW, FIELD_H, translate("itemsmith.aura.place_tip"));
+        }
+
+        boolean separated = editing != null && aura != null && aura.hasOwn(editing);
+        screen.addTabWidget(SmithButton.danger(x + width - reset, y, reset, FIELD_H,
+                Component.translatable("itemsmith.aura.share"), () -> {
+                    state.aura().share(editing);
+                    screen.refreshLayout();
+                }).enabled(editable && separated));
+    }
+
+    /** The look the controls show, or null when the item has no aura yet. */
+    private Aura shown(EditorState state) {
+        Aura aura = state.aura();
+        return aura == null || editing == null ? aura : aura.at(editing);
+    }
+
+    /** The look the controls write to; a place gets its own on the first change. */
+    private Aura target(EditorState state) {
+        Aura aura = state.auraOrNew();
+        return editing == null ? aura : aura.separate(editing);
     }
 
     /**
@@ -174,7 +241,7 @@ public final class AuraTab implements EditorTab {
         int y = soundCaptionY + CAPTION_H;
 
         int toggleX = rightX + labelWidth + 4;
-        Aura aura = state.aura();
+        Aura aura = shown(state);
         AuraSound[] layers = AuraSound.values();
 
         for (int i = 0; i < layers.length; i++) {
@@ -184,7 +251,7 @@ public final class AuraTab implements EditorTab {
             toggle(screen, toggleX, y, editable,
                     () -> aura != null && aura.sounds(layer),
                     value -> {
-                        state.auraOrNew().sound(layer, value);
+                        target(state).sound(layer, value);
                         if (value) com.itemsmith.client.visual.AuraSoundPlayer.audition(layer);
                         screen.refreshLayout();
                     });
@@ -204,14 +271,14 @@ public final class AuraTab implements EditorTab {
         patternCaptionY = top;
         patternTop = top + CAPTION_H;
 
-        Aura aura = state.aura();
-        int cellW = (leftWidth - (PATTERN_COLUMNS - 1) * 3) / PATTERN_COLUMNS;
+        Aura aura = shown(state);
+        int cellW = (leftWidth - (patternColumns - 1) * 3) / patternColumns;
 
         AuraPattern[] patterns = AuraPattern.values();
         for (int i = 0; i < patterns.length; i++) {
             AuraPattern pattern = patterns[i];
-            int column = i % PATTERN_COLUMNS;
-            int row = i / PATTERN_COLUMNS;
+            int column = i % patternColumns;
+            int row = i / patternColumns;
 
             int bx = leftX + column * (cellW + 3);
             int by = patternTop + row * ROW_H;
@@ -222,7 +289,7 @@ public final class AuraTab implements EditorTab {
             SmithButton button = chosen
                     ? SmithButton.accent(bx, by, cellW, FIELD_H, label, () -> {})
                     : SmithButton.neutral(bx, by, cellW, FIELD_H, label, () -> {
-                        state.auraOrNew().pattern(pattern);
+                        target(state).pattern(pattern);
                         screen.refreshLayout();
                     });
             button.enabled(editable);
@@ -234,12 +301,12 @@ public final class AuraTab implements EditorTab {
 
     /** Search box plus the shortlist it filters; free text is allowed for anything else. */
     private void layoutParticle(EditorScreen screen, EditorState state, boolean editable) {
-        int patternRows = (AuraPattern.values().length + PATTERN_COLUMNS - 1) / PATTERN_COLUMNS;
+        int patternRows = (AuraPattern.values().length + patternColumns - 1) / patternColumns;
 
         particleCaptionY = patternTop + patternRows * ROW_H + GAP;
         particleRowY = particleCaptionY + CAPTION_H;
 
-        Aura aura = state.aura();
+        Aura aura = shown(state);
 
         SmithEditBox field = new SmithEditBox(screen.fontRef(), leftX, particleRowY,
                 leftWidth, FIELD_H, Component.literal(""));
@@ -248,7 +315,7 @@ public final class AuraTab implements EditorTab {
         field.setEditable(editable);
         field.setResponder(text -> {
             particleFilter = text;
-            state.auraOrNew().particle(text);
+            target(state).particle(text);
             screen.refreshLayout();
         });
         screen.addTabWidget(field);
@@ -259,12 +326,12 @@ public final class AuraTab implements EditorTab {
         suggestionCount = found.size();
 
         String current = aura == null ? Aura.DEFAULT_PARTICLE : aura.particle();
-        int cellW = (leftWidth - (PARTICLE_COLUMNS - 1) * 3) / PARTICLE_COLUMNS;
+        int cellW = (leftWidth - (particleColumns - 1) * 3) / particleColumns;
 
         for (int i = 0; i < found.size(); i++) {
             String id = found.get(i);
-            int bx = leftX + (i % PARTICLE_COLUMNS) * (cellW + 3);
-            int by = suggestionTop + (i / PARTICLE_COLUMNS) * ROW_H;
+            int bx = leftX + (i % particleColumns) * (cellW + 3);
+            int by = suggestionTop + (i / particleColumns) * ROW_H;
 
             Component label = Component.literal(shortId(id));
             boolean chosen = id.equals(current);
@@ -272,7 +339,7 @@ public final class AuraTab implements EditorTab {
             SmithButton pick = chosen
                     ? SmithButton.accent(bx, by, cellW, FIELD_H, label, () -> {})
                     : SmithButton.neutral(bx, by, cellW, FIELD_H, label, () -> {
-                        state.auraOrNew().particle(id);
+                        target(state).particle(id);
                         particleFilter = "";
                         screen.refreshLayout();
                     });
@@ -294,25 +361,25 @@ public final class AuraTab implements EditorTab {
         int valueX = rightX + labelWidth + 4;
         int valueW = rightWidth - labelWidth - 6;
 
-        Aura aura = state.aura();
+        Aura aura = shown(state);
 
         shapeRowY[0] = y;
         number(screen, valueX, y, valueW, editable,
                 aura == null ? DEFAULTS.density() : aura.density(),
                 Aura.MIN_DENSITY, Aura.MAX_DENSITY,
-                value -> state.auraOrNew().density(value));
+                value -> target(state).density(value));
         y += ROW_H;
 
         shapeRowY[1] = y;
         decimal(screen, valueX, y, valueW, editable,
                 aura == null ? DEFAULTS.radius() : aura.radius(),
-                value -> state.auraOrNew().radius(value));
+                value -> target(state).radius(value));
         y += ROW_H;
 
         shapeRowY[2] = y;
         decimal(screen, valueX, y, valueW, editable,
                 aura == null ? DEFAULTS.speed() : aura.speed(),
-                value -> state.auraOrNew().speed(value));
+                value -> target(state).speed(value));
     }
 
     /**
@@ -326,7 +393,7 @@ public final class AuraTab implements EditorTab {
         colourCaptionY = shapeRowY[2] + ROW_H + GAP;
         colourRowY = colourCaptionY + CAPTION_H;
 
-        Aura aura = state.aura();
+        Aura aura = shown(state);
         boolean tintable = aura != null && AuraCatalogue.colourable(aura.particle());
         boolean live = editable && tintable;
 
@@ -339,7 +406,7 @@ public final class AuraTab implements EditorTab {
 
             ColorSwatch swatch = new ColorSwatch(cx, colourRowY, SWATCH, colour,
                     picked -> {
-                        state.auraOrNew().color(picked);
+                        target(state).color(picked);
                         screen.refreshLayout();
                     });
             swatch.selected(aura != null && aura.color() == colour);
@@ -357,7 +424,7 @@ public final class AuraTab implements EditorTab {
             ChannelSlider slider = new ChannelSlider(rightX, channelTop + i * ROW_H,
                     rightWidth, FIELD_H, captions[i], (current >> shift) & 0xFF,
                     value -> {
-                        Aura target = state.auraOrNew();
+                        Aura target = target(state);
                         int base = target.color() == Aura.NO_COLOR ? 0xFFFFFF : target.color();
                         target.color((base & ~(0xFF << shift)) | (value << shift));
                     });
@@ -455,7 +522,7 @@ public final class AuraTab implements EditorTab {
 
         Theme.section(g, font, translate("itemsmith.aura.colour"), rightX, colourCaptionY, rightWidth);
 
-        Aura aura = state.aura();
+        Aura aura = shown(state);
         if (aura != null && !AuraCatalogue.colourable(aura.particle())) {
             g.drawString(font, translate("itemsmith.aura.no_tint"),
                     rightX, channelTop + ROW_H * 3 - 8, Theme.TEXT_MUTE, true);

@@ -44,12 +44,12 @@ public final class ItemsmithCommand {
                 .then(Commands.literal("library")
                         .executes(context -> library(context.getSource())))
                 .then(Commands.literal("give")
-                        .then(Commands.argument("player", EntityArgument.player())
+                        .then(Commands.argument("player", EntityArgument.players())
                                 .then(Commands.argument("id", StringArgumentType.word())
                                         .suggests(LIBRARY_IDS)
                                         .executes(context -> give(
                                                 context.getSource(),
-                                                EntityArgument.getPlayer(context, "player"),
+                                                EntityArgument.getPlayers(context, "player"),
                                                 StringArgumentType.getString(context, "id"))))));
 
         dispatcher.register(root);
@@ -81,12 +81,13 @@ public final class ItemsmithCommand {
     }
 
     /**
-     * Hands one copy to a player.
+     * Hands one copy to each named player: {@code @a} rewards a whole event at once.
      *
      * <p>A command as well as a screen, because handing out thirty rewards is a job for a
      * command block or a macro, not for thirty clicks.</p>
      */
-    private static int give(CommandSourceStack source, ServerPlayer recipient, String id) {
+    private static int give(CommandSourceStack source,
+                            java.util.Collection<ServerPlayer> recipients, String id) {
         ServerPlayer staff = source.getPlayer();
         if (staff == null) {
             source.sendFailure(Component.translatable("itemsmith.command.players_only"));
@@ -98,7 +99,13 @@ public final class ItemsmithCommand {
             return 0;
         }
 
-        return LibraryHandler.hand(staff, recipient, id) ? 1 : 0;
+        // Stops at the first refusal -- unknown id or edition run out -- so it is said once.
+        int given = 0;
+        for (ServerPlayer recipient : recipients) {
+            if (!LibraryHandler.hand(staff, recipient, id)) break;
+            given++;
+        }
+        return given;
     }
 
     /** Opens the journal: who edited what, and when. */

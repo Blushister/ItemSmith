@@ -244,6 +244,7 @@ public record ItemTemplate(String id, String icon, Consumer<EditorState> apply) 
                              int density, double radius, double speed, int colour,
                              AuraSound... voices) {
         Aura aura = state.auraOrNew();
+        aura.shareAll();
         aura.particle(particle);
         aura.pattern(pattern);
         aura.density(density);

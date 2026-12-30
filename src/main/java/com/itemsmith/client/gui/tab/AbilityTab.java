@@ -573,7 +573,8 @@ public final class AbilityTab implements EditorTab {
 
     @Override
     public void renderContent(GuiGraphics g, Font font, EditorState state, int mouseX, int mouseY) {
-        if (picking == Picking.NONE) renderPlainWords(g, font, state);
+        // With no ability the form already says so, in the same place.
+        if (picking == Picking.NONE && current(state) != null) renderPlainWords(g, font, state);
         Theme.card(g, originX - 2, paneTop - 5, contentWidth + 4, paneBottom - paneTop + 9);
 
         for (Text text : texts) {

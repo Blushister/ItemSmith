@@ -13,6 +13,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.model.BakedModelWrapper;
@@ -45,7 +46,9 @@ public final class SkinModels {
 
     public static void register(IEventBus modBus) {
         modBus.addListener(SkinModels::onRegisterAdditional);
-        modBus.addListener(SkinModels::onModifyBakingResult);
+        // First of all the bake listeners, so that a mod which wraps its own items (Create does,
+        // and casts them back) ends up outside our wrapper rather than inside it.
+        modBus.addListener(EventPriority.HIGHEST, SkinModels::onModifyBakingResult);
     }
 
     /** Our models are not bound to any item, so the bakery has to be told they exist. */

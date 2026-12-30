@@ -34,7 +34,7 @@ config.
 | `/itemsmith trace` | Says in chat where the item in hand came from, without opening a screen |
 | `/itemsmith apotheosis` | Says what Apotheosis makes of the item in hand, and which of its affixes it will ignore |
 | `/itemsmith library` | Opens the library of saved items |
-| `/itemsmith give <player> <id>` | Hands a library entry to a player, by its six-character id |
+| `/itemsmith give <players> <id>` | Hands a library entry to players (`@a` for everyone), by its six-character id |
 
 ## Permissions
 
@@ -76,7 +76,10 @@ uses, and a tooltip preview rendered through the game's own pipeline rather than
 
 **Auras.** Seventeen patterns, custom particles, seven sound layers, and a choice of where the
 effect shows: held, worn, or lying on the ground. All of it is drawn client-side and costs the
-server nothing.
+server nothing. Each of those three places can have a look of its own.
+
+**Copying a look.** *Copy style* in the editor keeps an item's aura, tooltip and skin;
+*Paste style* gives them to the next one, without touching its stats.
 
 **Abilities.** Composed as a sentence — a trigger, a shape, actions and their tunings — with a
 plain-language reading of the result underneath the form.

@@ -1,5 +1,6 @@
 package com.itemsmith.client.gui.tab;
 
+import com.itemsmith.client.gui.Columns;
 import com.itemsmith.client.gui.EditorScreen;
 import com.itemsmith.client.gui.EditorTab;
 import com.itemsmith.client.gui.Metrics;
@@ -72,6 +73,11 @@ public final class StatsTab implements EditorTab {
     private int noMatchY = -1;
 
     @Override
+    public Center center() {
+        return Center.ITEM;
+    }
+
+    @Override
     public String labelKey() {
         return "itemsmith.ui.tab.stats";
     }
@@ -99,11 +105,13 @@ public final class StatsTab implements EditorTab {
         boolean editable = state.may(PermissionNodes.STATS);
         captions.clear();
 
-        leftWidth = (width - GAP) * 52 / 100;
-        rightWidth = width - GAP - leftWidth;
-        leftX = x;
-        rightX = x + leftWidth + GAP;
-        labelWidth = Metrics.labelColumn(leftWidth);
+        Columns columns = Columns.of(x, width, 52);
+        leftWidth = columns.leftWidth();
+        rightWidth = columns.rightWidth();
+        leftX = columns.leftX();
+        rightX = columns.rightX();
+        labelWidth = Columns.wide(width) ? Math.min(104, leftWidth - 40)
+                : Metrics.labelColumn(leftWidth);
 
         paneTop = y;
         layoutDurability(screen, state, y, editable);
@@ -449,7 +457,8 @@ public final class StatsTab implements EditorTab {
     private static String trimNumber(double value) {
         return value == Math.floor(value) && !Double.isInfinite(value)
                 ? String.valueOf((long) value)
-                : String.valueOf(value);
+                : java.math.BigDecimal.valueOf(value).setScale(4, java.math.RoundingMode.HALF_UP)
+                        .stripTrailingZeros().toPlainString();
     }
 
     private static Double parseDoubleOrNull(String value) {

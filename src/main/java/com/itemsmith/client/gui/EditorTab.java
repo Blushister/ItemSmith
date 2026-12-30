@@ -23,6 +23,20 @@ public interface EditorTab {
     /** Permission node required to change anything in this tab. */
     String requiredNode();
 
+    /** What sits between the two columns of a tab. */
+    enum Center {
+        /** Nothing: the tab takes the whole width, under a preview strip. */
+        NONE,
+        /** The item and its tooltip, drawn by the screen. */
+        ITEM,
+        /** Something of the tab's own. */
+        OWN
+    }
+
+    default Center center() {
+        return Center.NONE;
+    }
+
     /**
      * Height this tab needs to show everything at the given width.
      *

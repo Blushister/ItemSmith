@@ -66,6 +66,9 @@ public final class EditorState {
     private boolean foodAlwaysEat;
     private Holder<net.minecraft.world.item.alchemy.Potion> potion;
     private boolean fireResistant;
+    private boolean hideAttributes;
+    private boolean hideEnchantments;
+    private boolean hideUnbreakable;
     private boolean hideAdditionalTooltip;
     private boolean hideTooltip;
     private Integer dyedColor;
@@ -121,6 +124,9 @@ public final class EditorState {
         public double amount;
         public net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation operation;
         public net.minecraft.world.entity.EquipmentSlotGroup slot;
+        /** The id the modifier came with; null for one added here. */
+        @javax.annotation.Nullable
+        private net.minecraft.resources.ResourceLocation id;
 
         public AttributeEntry(
                 net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute,
@@ -166,8 +172,14 @@ public final class EditorState {
         this.repairCost = original.get(DataComponents.REPAIR_COST);
         this.maxStackSize = original.get(DataComponents.MAX_STACK_SIZE);
 
+        net.minecraft.world.item.component.Unbreakable sturdy =
+                original.get(DataComponents.UNBREAKABLE);
+        this.hideUnbreakable = sturdy != null && !sturdy.showInTooltip();
+
         ItemEnchantments existing = original.get(DataComponents.ENCHANTMENTS);
         if (existing != null) {
+            // The flag has no getter; asking for the shown version and comparing answers it.
+            this.hideEnchantments = !existing.isEmpty() && !existing.withTooltip(true).equals(existing);
             for (Holder<Enchantment> holder : existing.keySet()) {
                 enchantments.add(new EnchantEntry(holder, existing.getLevel(holder)));
             }
@@ -176,9 +188,12 @@ public final class EditorState {
         ItemAttributeModifiers modifiers = original.get(DataComponents.ATTRIBUTE_MODIFIERS);
         if (modifiers != null) {
             for (ItemAttributeModifiers.Entry entry : modifiers.modifiers()) {
-                attributes.add(new AttributeEntry(entry.attribute(),
-                        entry.modifier().amount(), entry.modifier().operation(), entry.slot()));
+                AttributeEntry kept = new AttributeEntry(entry.attribute(),
+                        entry.modifier().amount(), entry.modifier().operation(), entry.slot());
+                kept.id = entry.modifier().id();
+                attributes.add(kept);
             }
+            this.hideAttributes = !modifiers.showInTooltip();
         }
 
         net.minecraft.world.food.FoodProperties food = original.get(DataComponents.FOOD);
@@ -422,6 +437,30 @@ public final class EditorState {
         this.fireResistant = value;
     }
 
+    public boolean hideAttributes() {
+        return hideAttributes;
+    }
+
+    public void hideAttributes(boolean value) {
+        this.hideAttributes = value;
+    }
+
+    public boolean hideEnchantments() {
+        return hideEnchantments;
+    }
+
+    public void hideEnchantments(boolean value) {
+        this.hideEnchantments = value;
+    }
+
+    public boolean hideUnbreakable() {
+        return hideUnbreakable;
+    }
+
+    public void hideUnbreakable(boolean value) {
+        this.hideUnbreakable = value;
+    }
+
     public boolean hideAdditionalTooltip() {
         return hideAdditionalTooltip;
     }
@@ -510,6 +549,10 @@ public final class EditorState {
         return label;
     }
 
+    public void label(com.itemsmith.visual.ItemLabel value) {
+        this.label = value;
+    }
+
     /** The label, creating a default one on first touch, as with the aura. */
     public com.itemsmith.visual.ItemLabel labelOrNew() {
         if (label == null) label = new com.itemsmith.visual.ItemLabel();
@@ -574,7 +617,7 @@ public final class EditorState {
         applyOrRemove(stack, DataComponents.MAX_STACK_SIZE, maxStackSize);
 
         if (unbreakable) {
-            stack.set(DataComponents.UNBREAKABLE, new net.minecraft.world.item.component.Unbreakable(true));
+            stack.set(DataComponents.UNBREAKABLE, new net.minecraft.world.item.component.Unbreakable(!hideUnbreakable));
         } else {
             stack.remove(DataComponents.UNBREAKABLE);
         }
@@ -586,23 +629,34 @@ public final class EditorState {
             for (EnchantEntry entry : enchantments) {
                 builder.set(entry.enchantment, entry.level);
             }
-            stack.set(DataComponents.ENCHANTMENTS, builder.toImmutable());
+            stack.set(DataComponents.ENCHANTMENTS,
+                    builder.toImmutable().withTooltip(!hideEnchantments));
         }
 
-        if (attributes.isEmpty()) {
+        // Hiding the lines needs the component even with nothing in it: an empty one still
+        // leaves the item its own modifiers, it only stops them being listed.
+        if (attributes.isEmpty() && !hideAttributes) {
             stack.remove(DataComponents.ATTRIBUTE_MODIFIERS);
         } else {
             ItemAttributeModifiers.Builder builder = ItemAttributeModifiers.builder();
+            // A modifier keeps its own id: the game prints a weapon's base damage differently by
+            // it, and a mod that adds its bonus under that id would otherwise add it twice.
+            java.util.Set<String> used = new java.util.HashSet<>();
             for (int i = 0; i < attributes.size(); i++) {
                 AttributeEntry entry = attributes.get(i);
+                String holder = entry.attribute.getRegisteredName();
+                net.minecraft.resources.ResourceLocation id = entry.id;
+                if (id == null || !used.add(holder + ' ' + id)) {
+                    id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                            "itemsmith", "modifier_" + i);
+                }
                 builder.add(entry.attribute,
                         new net.minecraft.world.entity.ai.attributes.AttributeModifier(
-                                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
-                                        "itemsmith", "modifier_" + i),
-                                entry.amount, entry.operation),
+                                id, entry.amount, entry.operation),
                         entry.slot);
             }
-            stack.set(DataComponents.ATTRIBUTE_MODIFIERS, builder.build());
+            stack.set(DataComponents.ATTRIBUTE_MODIFIERS,
+                    builder.build().withTooltip(!hideAttributes));
         }
 
         applyComponents(stack);

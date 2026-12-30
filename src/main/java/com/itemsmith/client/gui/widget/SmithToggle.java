@@ -75,6 +75,9 @@ public final class SmithToggle extends AbstractButton {
         String label = Component.translatable(on
                 ? "itemsmith.ui.toggle.on" : "itemsmith.ui.toggle.off").getString();
 
+        // In a narrow column the knob says it on its own, rather than half a word.
+        if (TRACK_W + 5 + font.width(label) > getWidth() + 4) return;
+
         g.drawString(font, label, x + TRACK_W + 5, y + (h - 8) / 2,
                 !active ? Theme.TEXT_MUTE : on ? Theme.TEXT : Theme.TEXT_MUTE, true);
     }

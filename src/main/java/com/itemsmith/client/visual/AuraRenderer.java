@@ -159,7 +159,7 @@ public final class AuraRenderer {
 
             Aura aura = auraOf(item.getItem());
             if (aura != null && aura.dropped()) {
-                draw(level, aura, entity, entity.position().add(0, 0.25D, 0), tick,
+                draw(level, aura.at(Aura.Place.DROPPED), entity, entity.position().add(0, 0.25D, 0), tick,
                         AuraGeometry.Context.DROPPED, null);
             }
         }
@@ -192,12 +192,12 @@ public final class AuraRenderer {
 
             if (measured != null) {
                 bladeLength = measured.length();
-                draw(level, aura, player, measured.origin(), tick,
+                draw(level, aura.at(Aura.Place.HELD), player, measured.origin(), tick,
                         AuraGeometry.Context.HELD, measured.axis());
             } else {
                 Vec3 axis = itemAxis(player, stack);
                 bladeLength = BLADE_LENGTH;
-                draw(level, aura, player, itemCentre(player, stack, axis), tick,
+                draw(level, aura.at(Aura.Place.HELD), player, itemCentre(player, stack, axis), tick,
                         AuraGeometry.Context.HELD, axis);
             }
 
@@ -213,7 +213,7 @@ public final class AuraRenderer {
             Aura aura = auraOf(player.getItemBySlot(slot));
             if (aura == null || !aura.worn()) continue;
 
-            draw(level, aura, player, player.position().add(0, player.getBbHeight() / 2.0D, 0),
+            draw(level, aura.at(Aura.Place.WORN), player, player.position().add(0, player.getBbHeight() / 2.0D, 0),
                     tick, AuraGeometry.Context.WORN, null);
             if (budgetSpent()) return;
         }
