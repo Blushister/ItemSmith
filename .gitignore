@@ -36,3 +36,5 @@ run-*/
 __pycache__/
 images/*
 
+Branding/
+curseforge_page.md
