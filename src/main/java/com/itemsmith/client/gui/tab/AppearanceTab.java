@@ -85,6 +85,9 @@ public final class AppearanceTab implements EditorTab {
 
     /** Skins per row in the picker, plus one cell for "the item's own shape". */
     private static final int SKIN_COLUMNS = 3;
+    /** Server shapes per page: page 0 is the shipped set, the rest are the server's. */
+    private static final int CUSTOM_PER_PAGE = 15;
+    private int skinPage;
     private int rarityRowY;
     private int glintRowY;
     private int dyeRowY;
@@ -111,7 +114,8 @@ public final class AppearanceTab implements EditorTab {
                 + CAPTION_H + ROW_H * 4;
 
         int skinRows = (com.itemsmith.visual.ItemSkin.ALL.size() + 1 + SKIN_COLUMNS - 1)
-                / SKIN_COLUMNS;
+                / SKIN_COLUMNS
+                + (com.itemsmith.visual.ItemSkin.customSkins().isEmpty() ? 0 : 1);
 
         int right = CAPTION_H + (SWATCH + 2) * 2 + 4
                 + (FIELD_H + 3) * 3 + 1
@@ -399,7 +403,16 @@ public final class AppearanceTab implements EditorTab {
 
         java.util.List<com.itemsmith.visual.ItemSkin> cells = new ArrayList<>();
         cells.add(null);
-        cells.addAll(com.itemsmith.visual.ItemSkin.ALL);
+
+        var server = com.itemsmith.visual.ItemSkin.customSkins();
+        int pages = 1 + (server.size() + CUSTOM_PER_PAGE - 1) / CUSTOM_PER_PAGE;
+        if (skinPage >= pages) skinPage = 0;
+        if (skinPage == 0) {
+            cells.addAll(com.itemsmith.visual.ItemSkin.ALL);
+        } else {
+            int from = (skinPage - 1) * CUSTOM_PER_PAGE;
+            cells.addAll(server.subList(from, Math.min(server.size(), from + CUSTOM_PER_PAGE)));
+        }
 
         for (int i = 0; i < cells.size(); i++) {
             var skin = cells.get(i);
@@ -408,8 +421,8 @@ public final class AppearanceTab implements EditorTab {
 
             Component label = skin == null
                     ? Component.translatable("itemsmith.skin.none")
-                    : Component.translatable(skin.translationKey());
-            boolean chosen = skin == current;
+                    : skin.label();
+            boolean chosen = java.util.Objects.equals(skin, current);
 
             SmithButton button = chosen
                     ? SmithButton.accent(bx, by, cellW, FIELD_H, label, () -> {})
@@ -422,7 +435,17 @@ public final class AppearanceTab implements EditorTab {
         }
 
         int rows = (cells.size() + SKIN_COLUMNS - 1) / SKIN_COLUMNS;
-        return y + rows * ROW_H;
+        int bottom = y + rows * ROW_H;
+
+        if (pages > 1) {
+            screen.addTabWidget(SmithButton.neutral(rightX, bottom, rightWidth, FIELD_H,
+                    Component.translatable("itemsmith.skin.page", skinPage + 1, pages), () -> {
+                        skinPage = (skinPage + 1) % pages;
+                        screen.refreshLayout();
+                    }));
+            bottom += ROW_H;
+        }
+        return bottom;
     }
 
     // -- captions and static text --------------------------------------------

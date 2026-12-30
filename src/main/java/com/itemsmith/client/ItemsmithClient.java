@@ -35,7 +35,9 @@ public final class ItemsmithClient {
                 ItemsmithClient::onOpenEditor, ItemsmithClient::onEditResult,
                 ItemsmithClient::onOpenJournal,
                 ItemsmithClient::onOpenLibrary, ItemsmithClient::onLibraryPage,
-                ItemsmithClient::onJournalPage);
+                ItemsmithClient::onJournalPage,
+                (payload, context) -> context.enqueueWork(() ->
+                        com.itemsmith.client.visual.CustomSkinModels.accept(payload.name(), payload.data())));
         AbilityTooltip.register();
         LabelFrame.register();
         com.itemsmith.client.tooltip.LabelPanels.register(modBus);

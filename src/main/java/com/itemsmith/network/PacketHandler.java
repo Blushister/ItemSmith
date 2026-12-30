@@ -57,6 +57,8 @@ public final class PacketHandler {
             unwired("LibraryPayloads.Page");
     private static BiConsumer<JournalPayloads.Page, IPayloadContext> clientJournalPage =
             unwired("JournalPage");
+    private static BiConsumer<CustomModelPayload, IPayloadContext> clientCustomModel =
+            unwired("CustomModelPayload");
 
     public static void setClientHandlers(
             BiConsumer<OpenEditorPayload, IPayloadContext> openEditor,
@@ -64,7 +66,9 @@ public final class PacketHandler {
             BiConsumer<OpenJournalPayload, IPayloadContext> openJournal,
             BiConsumer<LibraryPayloads.Open, IPayloadContext> openLibrary,
             BiConsumer<LibraryPayloads.Page, IPayloadContext> libraryPage,
-            BiConsumer<JournalPayloads.Page, IPayloadContext> journalPage) {
+            BiConsumer<JournalPayloads.Page, IPayloadContext> journalPage,
+            BiConsumer<CustomModelPayload, IPayloadContext> customModel) {
+        clientCustomModel = customModel;
         clientOpenEditor = openEditor;
         clientEditResult = editResult;
         clientOpenJournal = openJournal;
@@ -78,7 +82,7 @@ public final class PacketHandler {
     }
 
     private static void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("1");
+        PayloadRegistrar registrar = event.registrar("2");
 
         registrar.playToClient(OpenEditorPayload.TYPE, OpenEditorPayload.STREAM_CODEC,
                 (payload, context) -> clientOpenEditor.accept(payload, context));
@@ -110,6 +114,9 @@ public final class PacketHandler {
 
         registrar.playToClient(OpenJournalPayload.TYPE, OpenJournalPayload.STREAM_CODEC,
                 (payload, context) -> clientOpenJournal.accept(payload, context));
+
+        registrar.playToClient(CustomModelPayload.TYPE, CustomModelPayload.STREAM_CODEC,
+                (payload, context) -> clientCustomModel.accept(payload, context));
 
         registrar.playToClient(JournalPayloads.Page.TYPE, JournalPayloads.Page.STREAM_CODEC,
                 (payload, context) -> clientJournalPage.accept(payload, context));

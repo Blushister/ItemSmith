@@ -85,8 +85,15 @@ plain-language reading of the result underneath the form.
 from. A panel is drawn from rectangles and the item's own accent colour, so nothing is shipped
 as a texture and any colour works.
 
-**Skins.** Ten original weapon models, each a stack of boxes following a drawn silhouette, with
-an animated layer for the glow and the ornaments. Every asset is original and redistributable.
+**Skins.** Ten original weapon models, from a dagger to a lance, with an animated layer for the
+parts that glow. Their Blockbench sources are in `art/blockbench/`. Every asset is original and
+redistributable.
+
+**Your own models.** Drop a `.bbmodel` with its texture saved inside it in
+`config/itemsmith/models/` on the server, and run `/reload`: players receive it and find it in the
+Appearance tab, with nothing to install. The file name is the model's id (`a-z`, `0-9`, `_`).
+It keeps the size it was drawn at, 16 units a block; a group named `grip` says where the hand
+closes. An optional `<name>_glowmask.png` beside it marks the parts that glow.
 
 **Library and journal.** Save a finished item as a numbered edition, hand copies out by
 command or from the screen, and read back who got which number. Revoking an edition removes it

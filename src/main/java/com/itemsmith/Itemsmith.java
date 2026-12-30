@@ -49,6 +49,7 @@ public final class Itemsmith {
         RuleHandlers.register();
         ModerationHandler.register();
 
+        NeoForge.EVENT_BUS.addListener(com.itemsmith.visual.model.ServerModels::onDatapackSync);
         NeoForge.EVENT_BUS.addListener(Itemsmith::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(Itemsmith::onServerStarted);
         NeoForge.EVENT_BUS.addListener(Itemsmith::onServerStopped);
@@ -104,6 +105,7 @@ public final class Itemsmith {
         com.itemsmith.ability.AbilitySchedule.clear();
         SESSIONS.clear();
         RuleHandlers.clear();
+        com.itemsmith.visual.model.ServerModels.clear();
     }
 
     private static void onServerTick(ServerTickEvent.Post event) {

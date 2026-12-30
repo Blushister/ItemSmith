@@ -24,3 +24,15 @@ bin/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local only: tools of the page and of the logo, work files, secrets
+images/tools/
+Branding/source/
+_temp/
+.env
+
+# Page images: recording folder, script caches, generated pictures (hosted in Blushister/images)
+run-*/
+__pycache__/
+images/*
+

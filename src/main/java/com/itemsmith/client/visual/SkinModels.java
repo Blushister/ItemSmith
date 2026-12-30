@@ -18,7 +18,7 @@ import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.model.BakedModelWrapper;
 
 import javax.annotation.Nullable;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -41,7 +41,7 @@ public final class SkinModels {
     private SkinModels() {}
 
     /** Baked skin models, resolved once per bake and dropped when the next bake starts. */
-    private static final Map<ItemSkin, BakedModel> BAKED = new EnumMap<>(ItemSkin.class);
+    private static final Map<ItemSkin, BakedModel> BAKED = new HashMap<>();
 
     public static void register(IEventBus modBus) {
         modBus.addListener(SkinModels::onRegisterAdditional);
@@ -70,7 +70,7 @@ public final class SkinModels {
                         : model);
     }
 
-    private static ModelResourceLocation location(ItemSkin skin) {
+    static ModelResourceLocation location(ItemSkin skin) {
         return ModelResourceLocation.standalone(
                 ResourceLocation.fromNamespaceAndPath(Itemsmith.MOD_ID, skin.modelPath()));
     }
@@ -78,6 +78,9 @@ public final class SkinModels {
     /** The baked skin, or null when it failed to bake -- in which case the item stays itself. */
     @Nullable
     private static BakedModel bakedFor(ItemSkin skin) {
+        // Not cached here: the server's set changes while the game runs.
+        if (!skin.builtIn()) return CustomSkinModels.get(skin);
+
         return BAKED.computeIfAbsent(skin, key -> {
             BakedModel model = Minecraft.getInstance().getModelManager().getModel(location(key));
             // The manager hands back the missing-texture model rather than null; that is the

@@ -76,7 +76,7 @@ class ItemSkinTest {
         // A sprite skin has a vanilla parent and must say so; a volumetric one carries its own
         // elements and display block, or it renders at the origin of the hand.
         boolean flat = root.has("parent");
-        boolean volumetric = root.has("elements") && root.has("display");
+        boolean volumetric = (root.has("elements") || root.has("loader")) && root.has("display");
         assertTrue(flat || volumetric,
                 skin + " needs either a vanilla parent or its own elements and display");
         return refs;
