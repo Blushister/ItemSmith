@@ -55,6 +55,12 @@ public final class ItemSkin {
             0.500F, 0.119F, 0.500F, 0.500F, 1.438F, 0.500F);
     public static final ItemSkin COMETE = builtIn("comete",
             0.500F, -0.969F, 0.500F, 0.500F, 3.524F, 0.500F);
+    public static final ItemSkin ROUE_DU_PAON = builtIn("roue_du_paon",
+            0.500F, -0.696F, 0.500F, 0.500F, 3.789F, 0.500F);
+    public static final ItemSkin DERNIER_TOUR = builtIn("dernier_tour",
+            0.500F, -0.284F, 0.500F, 0.500F, 4.194F, 0.500F);
+    public static final ItemSkin PLANETAIRE = builtIn("planetaire",
+            0.500F, -0.558F, 0.500F, 0.500F, 3.921F, 0.500F);
     public static final ItemSkin TROPHY = builtIn("trophy",
             0.15F, 0.15F, 0.5F, 0.85F, 0.85F, 0.5F);
     public static final ItemSkin MEDAL = builtIn("medal",

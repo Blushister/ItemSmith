@@ -5,10 +5,13 @@ import com.itemsmith.visual.ItemSkin;
 import com.itemsmith.visual.SkinStorage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.ItemOverrides;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
@@ -19,7 +22,10 @@ import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.model.BakedModelWrapper;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -44,6 +50,14 @@ public final class SkinModels {
     /** Baked skin models, resolved once per bake and dropped when the next bake starts. */
     private static final Map<ItemSkin, BakedModel> BAKED = new HashMap<>();
 
+    /** Of the shipped models in {@link #BAKED}, those that can be drawn from a mesh. */
+    private static final Map<BakedModel, QuadMesh> MESHES = new IdentityHashMap<>();
+
+    @Nullable
+    static QuadMesh mesh(BakedModel model) {
+        return MESHES.get(model);
+    }
+
     public static void register(IEventBus modBus) {
         modBus.addListener(SkinModels::onRegisterAdditional);
         // First of all the bake listeners, so that a mod which wraps its own items (Create does,
@@ -66,6 +80,7 @@ public final class SkinModels {
      */
     private static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
         BAKED.clear();
+        MESHES.clear();
 
         event.getModels().replaceAll((key, model) ->
                 ModelResourceLocation.INVENTORY_VARIANT.equals(key.variant())
@@ -88,9 +103,25 @@ public final class SkinModels {
             BakedModel model = Minecraft.getInstance().getModelManager().getModel(location(key));
             // The manager hands back the missing-texture model rather than null; that is the
             // chequerboard, and an unskinned item is better than a chequered one.
-            return model == Minecraft.getInstance().getModelManager().getMissingModel()
-                    ? null : model;
+            if (model == Minecraft.getInstance().getModelManager().getMissingModel()) return null;
+
+            List<BakedQuad> quads = quads(model);
+            if (QuadMesh.accepts(quads)) MESHES.put(model, new QuadMesh(quads));
+            return model;
         });
+    }
+
+    /** Every quad, in the order and with the seed the item renderer asks for them. */
+    private static List<BakedQuad> quads(BakedModel model) {
+        RandomSource random = RandomSource.create();
+        List<BakedQuad> quads = new ArrayList<>();
+        for (Direction side : Direction.values()) {
+            random.setSeed(42L);
+            quads.addAll(model.getQuads(null, side, random));
+        }
+        random.setSeed(42L);
+        quads.addAll(model.getQuads(null, null, random));
+        return quads;
     }
 
     /** An item model that defers to the skin when the stack wears one. */

@@ -65,13 +65,15 @@ public final class GradientBuilder {
             return Component.literal(text).withStyle(style -> style.withItalic(false));
         }
 
-        List<Integer> colors = interpolate(stops, text.length());
+        // By code point: half an emoji on its own draws as an empty box.
+        int[] letters = text.codePoints().toArray();
+        List<Integer> colors = interpolate(stops, letters.length);
         MutableComponent result = Component.empty();
-        for (int i = 0; i < text.length(); i++) {
+        for (int i = 0; i < letters.length; i++) {
             Style style = Style.EMPTY
                     .withColor(TextColor.fromRgb(colors.get(i)))
                     .withItalic(false);
-            result.append(Component.literal(String.valueOf(text.charAt(i))).withStyle(style));
+            result.append(Component.literal(Character.toString(letters[i])).withStyle(style));
         }
         return result;
     }
@@ -85,6 +87,14 @@ public final class GradientBuilder {
     /** Uncoloured name, italics still disabled. */
     public static Component plain(String text) {
         return Component.literal(text).withStyle(Style.EMPTY.withItalic(false));
+    }
+
+    /** The same text and colours in another text's bold, italics, font and the like. */
+    public static Component styled(Component built, Style from) {
+        MutableComponent result = built.plainCopy().withStyle(from
+                .withColor(built.getStyle().getColor()).withItalic(from.isItalic()));
+        for (Component part : built.getSiblings()) result.append(styled(part, from));
+        return result;
     }
 
     /** The 16 legacy colours, for the quick palette row. */

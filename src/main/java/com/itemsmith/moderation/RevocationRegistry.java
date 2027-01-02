@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import com.itemsmith.Itemsmith;
+import com.itemsmith.util.JsonStore;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -11,7 +12,6 @@ import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.ConcurrentHashMap;
@@ -56,19 +56,14 @@ public final class RevocationRegistry {
             if (loaded != null) REVOKED.addAll(loaded);
             Itemsmith.LOGGER.info("[Itemsmith] {} revoked edits are being enforced.", REVOKED.size());
         } catch (IOException | RuntimeException e) {
-            Itemsmith.LOGGER.error("[Itemsmith] Could not read the revocation list.", e);
+            JsonStore.setAside(file, e);
         }
     }
 
     public static void save() {
         if (file == null || !dirty) return;
 
-        try (Writer writer = Files.newBufferedWriter(file)) {
-            GSON.toJson(List.copyOf(REVOKED), writer);
-            dirty = false;
-        } catch (IOException e) {
-            Itemsmith.LOGGER.error("[Itemsmith] Could not write the revocation list.", e);
-        }
+        dirty = !JsonStore.write(file, GSON.toJson(List.copyOf(REVOKED)));
     }
 
     public static void clear() {

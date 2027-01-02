@@ -88,8 +88,8 @@ plain-language reading of the result underneath the form.
 from. A panel is drawn from rectangles and the item's own accent colour, so nothing is shipped
 as a texture and any colour works.
 
-**Skins.** Ten original weapon models, from a dagger to a lance, with an animated layer for the
-parts that glow. Their Blockbench sources are in `art/blockbench/`. Every asset is original and
+**Skins.** Thirteen original weapon models, from a dagger to a lance, with a bright layer for the
+parts that glow. The Blockbench sources of the first ten are in `art/blockbench/`. Every asset is original and
 redistributable.
 
 **Your own models.** Drop a `.bbmodel` with its texture saved inside it in

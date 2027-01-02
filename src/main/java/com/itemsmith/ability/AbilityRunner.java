@@ -3,22 +3,27 @@ package com.itemsmith.ability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -27,6 +32,10 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -55,6 +64,15 @@ public final class AbilityRunner {
     /** Each hop of a chain keeps this share of the previous hop's force. */
     private static final double CHAIN_FALLOFF = 0.75D;
 
+    /** An ability may set off another, which answers it: two thorn armours would never stop. */
+    private static final int MAX_DEPTH = 4;
+    private static int depth;
+
+    private static boolean shattering;
+
+    /** On a held entity: when it ends and what to give back. Saved with it. */
+    private static final String KEY_STASIS = "itemsmith_stasis";
+
     /** What the trigger handed over, before the shape has widened it. */
     public record Origin(Entity entity, BlockPos pos, BlockState state) {
 
@@ -80,6 +98,7 @@ public final class AbilityRunner {
     public static boolean run(ServerLevel level, Player holder, ItemStack item,
                               Ability ability, Origin origin, int slot) {
         if (!com.itemsmith.config.ItemsmithConfig.INSTANCE.abilitiesEnabled.get()) return false;
+        if (depth >= MAX_DEPTH) return false;
 
         long now = System.currentTimeMillis();
         String cooldownKey = "ability_" + slot;
@@ -92,12 +111,18 @@ public final class AbilityRunner {
         double linger = ability.tuning(Tuning.LINGER);
         double radius = ability.tuning(Tuning.RADIUS);
 
+        // Before the steps: what they do to others may come back and ask for this ability.
+        int cooldown = (int) ability.tuning(Tuning.COOLDOWN);
+        if (cooldown > 0) ItemRuntime.startCooldown(item, cooldownKey, cooldown);
+        ItemRuntime.incrementCounter(item);
+
         int windup = (int) ability.tuning(Tuning.WINDUP);
         if (windup > 0) {
             // Targets are found when the ability lands, not when it was started: a wind-up
             // that locked onto whoever stood there a second ago would feel broken rather
             // than deliberate. The cost is already paid -- the swing is committed.
             AbilitySchedule.in(level, windup, () -> {
+                if (isGone(level, holder)) return;
                 Resolved late = resolve(level, holder, ability, origin, radius);
                 runSteps(level, holder, item, ability, late, force, linger, 0, false);
             });
@@ -106,10 +131,6 @@ public final class AbilityRunner {
             runSteps(level, holder, item, ability, resolved, force, linger, 0, false);
         }
 
-        int cooldown = (int) ability.tuning(Tuning.COOLDOWN);
-        if (cooldown > 0) ItemRuntime.startCooldown(item, cooldownKey, cooldown);
-
-        ItemRuntime.incrementCounter(item);
         return true;
     }
 
@@ -151,6 +172,24 @@ public final class AbilityRunner {
     private static void runSteps(ServerLevel level, Player holder, ItemStack item,
                                  Ability ability, Resolved resolved,
                                  double force, double linger, int from, boolean echoing) {
+        if (isGone(level, holder)) return;
+
+        depth++;
+        try {
+            walkSteps(level, holder, item, ability, resolved, force, linger, from, echoing);
+        } finally {
+            depth--;
+        }
+    }
+
+    /** True once the holder left, or went to another dimension, before a later step came. */
+    private static boolean isGone(ServerLevel level, Player holder) {
+        return holder.isRemoved() || holder.level() != level;
+    }
+
+    private static void walkSteps(ServerLevel level, Player holder, ItemStack item,
+                                  Ability ability, Resolved resolved,
+                                  double force, double linger, int from, boolean echoing) {
         List<ActionStep> steps = ability.actions();
 
         for (int i = from; i < steps.size(); i++) {
@@ -216,6 +255,9 @@ public final class AbilityRunner {
 
     private static Resolved resolve(ServerLevel level, Player holder, Ability ability,
                                     Origin origin, double radius) {
+        boolean blocks = ability.actions().stream()
+                .anyMatch(step -> step.action().applies() == Action.Applies.POSITION);
+
         return switch (ability.shape()) {
             case HOLDER -> new Resolved(List.of(holder), List.of(), holder.position());
 
@@ -226,13 +268,13 @@ public final class AbilityRunner {
                             : origin.pos() != null ? Vec3.atCenterOf(origin.pos())
                             : holder.position());
 
-            case AURA -> sphere(level, holder, holder.position(), radius);
+            case AURA -> sphere(level, holder, holder.position(), radius, blocks);
 
             case BLAST -> {
                 Vec3 centre = origin.entity() != null ? origin.entity().position()
                         : origin.pos() != null ? Vec3.atCenterOf(origin.pos())
                         : holder.position();
-                yield sphere(level, holder, centre, radius);
+                yield sphere(level, holder, centre, radius, blocks);
             }
 
             case BEAM -> beam(level, holder, radius);
@@ -241,7 +283,7 @@ public final class AbilityRunner {
                 // Where a beam would have stopped, made into a sphere. The two used to be the
                 // same call, so choosing between them changed nothing.
                 Resolved landing = beam(level, holder, radius);
-                yield sphere(level, holder, landing.point(), Math.max(1.0D, radius / 2));
+                yield sphere(level, holder, landing.point(), Math.max(1.0D, radius / 2), blocks);
             }
 
             case VEIN -> new Resolved(List.of(),
@@ -253,7 +295,8 @@ public final class AbilityRunner {
         };
     }
 
-    private static Resolved sphere(ServerLevel level, Player holder, Vec3 centre, double radius) {
+    private static Resolved sphere(ServerLevel level, Player holder, Vec3 centre,
+                                   double radius, boolean blocks) {
         AABB box = new AABB(centre, centre).inflate(radius);
         List<Entity> found = new ArrayList<>();
 
@@ -261,7 +304,7 @@ public final class AbilityRunner {
             if (found.size() >= MAX_ENTITIES) break;
             found.add(entity);
         }
-        return new Resolved(found, blocksIn(centre, radius), centre);
+        return new Resolved(found, blocks ? blocksIn(centre, radius) : List.of(), centre);
     }
 
     /**
@@ -280,13 +323,11 @@ public final class AbilityRunner {
         List<BlockPos> found = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(
                 origin.offset(-reach, -reach, -reach), origin.offset(reach, reach, reach))) {
-
-            if (found.size() >= MAX_BLOCKS) break;
             if (pos.distToCenterSqr(centre) <= squared) found.add(pos.immutable());
         }
 
         found.sort(java.util.Comparator.comparingDouble(pos -> pos.distToCenterSqr(centre)));
-        return found;
+        return found.size() > MAX_BLOCKS ? List.copyOf(found.subList(0, MAX_BLOCKS)) : found;
     }
 
     /**
@@ -301,7 +342,9 @@ public final class AbilityRunner {
 
         BlockHitResult blockHit = level.clip(new ClipContext(
                 start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, holder));
-        Vec3 stop = blockHit.getType() == HitResult.Type.MISS ? end : blockHit.getLocation();
+        Vec3 stop = blockHit.getType() == HitResult.Type.MISS ? end
+                // Just short of the surface, so that the point belongs to the free block.
+                : blockHit.getLocation().subtract(holder.getLookAngle().scale(0.01D));
         Vec3 wall = stop;
 
         // The nearest entity actually on the line, not everything in a box around it. The
@@ -336,7 +379,11 @@ public final class AbilityRunner {
             level.sendParticles(ParticleTypes.END_ROD, point.x, point.y, point.z, 1, 0, 0, 0, 0);
         }
 
-        return new Resolved(found, List.of(BlockPos.containing(stop)), stop);
+        // The block struck, then the free one in front of it: one to break, one to build in.
+        List<BlockPos> blocks = found.isEmpty() && blockHit.getType() != HitResult.Type.MISS
+                ? List.of(blockHit.getBlockPos(), blockHit.getBlockPos().relative(blockHit.getDirection()))
+                : List.of(BlockPos.containing(stop));
+        return new Resolved(found, blocks, stop);
     }
 
     /** Breadth-first fill over the connected mass of the same block. */
@@ -423,7 +470,7 @@ public final class AbilityRunner {
                               ActionStep step, Resolved resolved, double force, double linger,
                               Shape shape) {
         double power = step.power() * force;
-        int ticks = (int) Math.round(step.duration() * linger) * 20;
+        int ticks = (int) Math.round(step.duration() * linger * 20);
 
         switch (step.action().applies()) {
             case ENTITY -> {
@@ -438,7 +485,7 @@ public final class AbilityRunner {
                     applyToEntity(level, holder, step, entity, power * falloff, ticks);
                 }
             }
-            case POSITION -> applyToWorld(level, holder, step, resolved, power);
+            case POSITION -> applyToWorld(level, holder, item, step, resolved, power);
             case ITEM -> applyToItem(item, step, power);
             case HOLDER -> applyToHolder(level, holder, step, power);
         }
@@ -449,7 +496,7 @@ public final class AbilityRunner {
         LivingEntity living = entity instanceof LivingEntity value ? value : null;
 
         switch (step.action()) {
-            case DAMAGE -> entity.hurt(level.damageSources().indirectMagic(holder, holder), (float) power);
+            case DAMAGE -> strike(entity, level.damageSources().indirectMagic(holder, holder), (float) power);
 
             case HEAL -> {
                 if (living != null) living.heal((float) power);
@@ -472,21 +519,25 @@ public final class AbilityRunner {
                 }
             }
 
-            case LAUNCH -> entity.setDeltaMovement(entity.getDeltaMovement().add(0, power * 0.5D, 0));
+            case LAUNCH -> {
+                entity.setDeltaMovement(entity.getDeltaMovement().add(0, power * 0.5D, 0));
+                entity.hurtMarked = true;
+            }
 
             case YANK -> {
                 Vec3 pull = holder.position().add(0, 0.4D, 0).subtract(entity.position());
                 if (pull.lengthSqr() > 0.4D) {
                     entity.setDeltaMovement(entity.getDeltaMovement()
                             .add(pull.normalize().scale(power * 0.2D)));
-                    if (entity instanceof ItemEntity item) item.setNoGravity(true);
+                    entity.hurtMarked = true;
                 }
             }
 
             case ROOT -> {
                 if (living != null) {
                     living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, ticks, 6));
-                    living.addEffect(new MobEffectInstance(MobEffects.JUMP, ticks, 128));
+                    temporaryModifier(level, living, Attributes.JUMP_STRENGTH, "root", -1.0D,
+                            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL, ticks);
                 }
             }
 
@@ -541,11 +592,11 @@ public final class AbilityRunner {
             case SIPHON -> {
                 if (living != null) {
                     float before = living.getHealth();
-                    living.hurt(level.damageSources().indirectMagic(holder, holder), (float) power);
+                    strike(living, level.damageSources().indirectMagic(holder, holder), (float) power);
 
                     // Only what was actually taken comes back. Hitting something already at
                     // one heart should not heal a full strike worth of health.
-                    holder.heal(before - living.getHealth());
+                    holder.heal(Math.max(0, before - living.getHealth()));
                 }
             }
 
@@ -555,7 +606,7 @@ public final class AbilityRunner {
                     // a chicken and against a boss. Magic bypasses armour in vanilla, which is
                     // the whole point: this is not simply a bigger sword.
                     float share = (float) (living.getMaxHealth() * Math.min(100.0D, power) / 100.0D);
-                    living.hurt(level.damageSources().magic(), share);
+                    strike(living, level.damageSources().magic(), share);
                 }
             }
 
@@ -563,7 +614,7 @@ public final class AbilityRunner {
                 if (living != null) {
                     float threshold = (float) (living.getMaxHealth() * Math.min(100.0D, power) / 100.0D);
                     if (living.getHealth() <= threshold) {
-                        living.hurt(level.damageSources().indirectMagic(holder, holder),
+                        strike(living, level.damageSources().indirectMagic(holder, holder),
                                 living.getMaxHealth() * 2);
                     }
                 }
@@ -588,13 +639,15 @@ public final class AbilityRunner {
 
             case WARD -> {
                 if (living != null) {
+                    // The game keeps no more absorption than this attribute allows, zero as a
+                    // rule. What is left of the shield goes when the allowance does.
+                    temporaryModifier(level, living, Attributes.MAX_ABSORPTION, "ward", power,
+                            AttributeModifier.Operation.ADD_VALUE, ticks);
                     living.setAbsorptionAmount(living.getAbsorptionAmount() + (float) power);
-                    AbilitySchedule.in(level, ticks, () -> living.setAbsorptionAmount(
-                            Math.max(0, living.getAbsorptionAmount() - (float) power)));
                 }
             }
 
-            case TETHER -> tether(level, entity, entity.position(), power, ticks);
+            case TETHER -> tether(level, entity, entity.position(), Math.max(1.0D, power), ticks);
 
             case PLUNDER -> {
                 if (living != null) {
@@ -620,17 +673,58 @@ public final class AbilityRunner {
      * fails halfway cannot leave something paralysed for good.</p>
      */
     private static void stasis(ServerLevel level, Entity entity, int ticks) {
+        CompoundTag held = entity.getPersistentData().getCompound(KEY_STASIS);
+        if (held.isEmpty()) {
+            held.putBoolean("gravity", !entity.isNoGravity());
+            held.putBoolean("ai", entity instanceof Mob mob && !mob.isNoAi());
+        }
+        held.putLong("until", Math.max(held.getLong("until"), endOf(level, ticks)));
+        entity.getPersistentData().put(KEY_STASIS, held);
+
         entity.setDeltaMovement(Vec3.ZERO);
         entity.setNoGravity(true);
         entity.hurtMarked = true;
+        if (entity instanceof Mob mob) mob.setNoAi(true);
 
-        boolean hadAi = entity instanceof net.minecraft.world.entity.Mob mob && !mob.isNoAi();
-        if (hadAi) ((net.minecraft.world.entity.Mob) entity).setNoAi(true);
+        AbilitySchedule.always(level, ticks, () -> release(level, entity));
+    }
 
-        AbilitySchedule.in(level, ticks, () -> {
-            entity.setNoGravity(false);
-            if (hadAi && entity instanceof net.minecraft.world.entity.Mob mob) mob.setNoAi(false);
-        });
+    private static void release(ServerLevel level, Entity entity) {
+        CompoundTag held = entity.getPersistentData().getCompound(KEY_STASIS);
+        // Removed: unloaded with its marks, it is released when it comes back.
+        if (held.isEmpty() || entity.isRemoved()) return;
+        if (level.getGameTime() < held.getLong("until")) return;
+
+        entity.getPersistentData().remove(KEY_STASIS);
+        if (held.getBoolean("gravity")) entity.setNoGravity(false);
+        if (held.getBoolean("ai") && entity instanceof Mob mob) mob.setNoAi(false);
+    }
+
+    /** What was held when its chunk or the server stopped has nobody left to release it. */
+    static void onEntityJoin(EntityJoinLevelEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+
+        Entity entity = event.getEntity();
+        if (!entity.getPersistentData().contains(KEY_STASIS)) return;
+
+        long left = entity.getPersistentData().getCompound(KEY_STASIS).getLong("until")
+                - level.getGameTime();
+        AbilitySchedule.always(level, (int) Math.max(1, left), () -> release(level, entity));
+    }
+
+    private static long endOf(ServerLevel level, int ticks) {
+        return level.getGameTime() + Math.max(1, Math.min(AbilitySchedule.MAX_DELAY_TICKS, ticks));
+    }
+
+    /**
+     * Hurts without spending the target's moment of invulnerability: the blow that set the
+     * ability off comes right after, and would otherwise be swallowed by it.
+     */
+    private static void strike(Entity entity, DamageSource source, float amount) {
+        int before = entity.invulnerableTime;
+        entity.invulnerableTime = 0;
+        entity.hurt(source, amount);
+        entity.invulnerableTime = before;
     }
 
     /** An attribute change that undoes itself, so nothing is left on the entity for good. */
@@ -646,7 +740,14 @@ public final class AbilityRunner {
         instance.removeModifier(id);
         instance.addTransientModifier(new AttributeModifier(id, amount, operation));
 
-        AbilitySchedule.in(level, ticks, () -> {
+        // A second cast while the first still runs pushes the end back.
+        String key = id.toString();
+        living.getPersistentData().putLong(key, endOf(level, ticks));
+
+        AbilitySchedule.always(level, ticks, () -> {
+            if (level.getGameTime() < living.getPersistentData().getLong(key)) return;
+
+            living.getPersistentData().remove(key);
             var live = living.getAttribute(attribute);
             if (live != null) live.removeModifier(id);
         });
@@ -662,19 +763,18 @@ public final class AbilityRunner {
     private static void tether(ServerLevel level, Entity entity, Vec3 anchor,
                                double range, int ticks) {
         int period = 5;
-        double limit = Math.max(1.0D, range);
+        if (ticks < period) return;
 
-        for (int at = period; at <= ticks; at += period) {
-            AbilitySchedule.in(level, at, () -> {
-                if (!entity.isAlive()) return;
+        AbilitySchedule.in(level, period, () -> {
+            if (!entity.isAlive() || entity.level() != level) return;
 
-                Vec3 away = entity.position().subtract(anchor);
-                if (away.length() <= limit) return;
-
+            Vec3 away = entity.position().subtract(anchor);
+            if (away.length() > range) {
                 entity.setDeltaMovement(away.normalize().scale(-0.35D));
                 entity.hurtMarked = true;
-            });
-        }
+            }
+            tether(level, entity, anchor, range, ticks - period);
+        });
     }
 
     /** Any registered status effect, named by the step argument. */
@@ -690,22 +790,17 @@ public final class AbilityRunner {
                         Math.max(20, ticks), Math.max(0, (int) power - 1))));
     }
 
-    private static void applyToWorld(ServerLevel level, Player holder, ActionStep step,
+    private static void applyToWorld(ServerLevel level, Player holder, ItemStack item, ActionStep step,
                                      Resolved resolved, double power) {
         switch (step.action()) {
             case BURST -> level.explode(holder, resolved.point().x, resolved.point().y,
                     resolved.point().z, (float) power, Level.ExplosionInteraction.NONE);
 
-            case RECALL -> holder.teleportTo(resolved.point().x, resolved.point().y, resolved.point().z);
+            case RECALL -> land(level, holder, resolved.point());
 
             case SHATTER -> {
                 int budget = Math.min(MAX_BLOCKS, Math.max(1, (int) (power * 32)));
-                int broken = 0;
-                for (BlockPos pos : resolved.blocks()) {
-                    if (broken++ >= budget) break;
-                    if (level.getBlockState(pos).isAir()) continue;
-                    level.destroyBlock(pos, true, holder);
-                }
+                shatter(level, holder, item, resolved.blocks(), budget);
             }
 
             case BLOOM -> {
@@ -789,7 +884,10 @@ public final class AbilityRunner {
             case BUILD -> {
                 var blockId = net.minecraft.resources.ResourceLocation.tryParse(step.argument());
                 if (blockId != null) {
-                    var block = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(blockId);
+                    // An unknown name used to mean air, which wiped the grass and the water.
+                    var block = net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                            .getOptional(blockId).orElse(null);
+                    if (block == null) return;
                     for (BlockPos pos : resolved.blocks()) {
                         if (level.getBlockState(pos).canBeReplaced()) {
                             level.setBlockAndUpdate(pos, block.defaultBlockState());
@@ -814,9 +912,7 @@ public final class AbilityRunner {
                     double x = holder.getX() + Math.cos(angle) * distance;
                     double z = holder.getZ() + Math.sin(angle) * distance;
 
-                    BlockPos target = BlockPos.containing(x, holder.getY(), z);
-                    if (level.getBlockState(target).isAir()
-                            && level.getBlockState(target.above()).isAir()) {
+                    if (fits(level, holder, new Vec3(x, holder.getY(), z))) {
                         holder.teleportTo(x, holder.getY(), z);
                         break;
                     }
@@ -888,9 +984,65 @@ public final class AbilityRunner {
                         spawned.moveTo(resolved.point().x + level.random.nextDouble() * 2 - 1,
                                 resolved.point().y,
                                 resolved.point().z + level.random.nextDouble() * 2 - 1);
+                        // Gives a skeleton its bow, and the rest of what a spawn rolls.
+                        if (spawned instanceof Mob mob) {
+                            EventHooks.finalizeMobSpawn(mob, level,
+                                    level.getCurrentDifficultyAt(mob.blockPosition()),
+                                    MobSpawnType.MOB_SUMMONED, null);
+                        }
                         level.addFreshEntity(spawned);
                     }
                 });
+    }
+
+    /** Breaks up to {@code budget} blocks with the item, where the holder could do it by hand. */
+    private static void shatter(ServerLevel level, Player holder, ItemStack item,
+                                List<BlockPos> blocks, int budget) {
+        boolean outer = shattering;
+        shattering = true;
+        try {
+            int broken = 0;
+            for (BlockPos pos : blocks) {
+                if (broken >= budget) break;
+
+                BlockState state = level.getBlockState(pos);
+                if (state.isAir() || state.getDestroySpeed(level, pos) < 0) continue;
+                // Asked as for any block broken by hand, so that a protected area holds.
+                if (NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, pos, state, holder))
+                        .isCanceled()) continue;
+
+                Block.dropResources(state, level, pos,
+                        state.hasBlockEntity() ? level.getBlockEntity(pos) : null, holder, item);
+                level.destroyBlock(pos, false, holder);
+                broken++;
+            }
+        } finally {
+            shattering = outer;
+        }
+    }
+
+    /** True while an ability breaks blocks: each of them must not set off a mining ability. */
+    static boolean isShattering() {
+        return shattering;
+    }
+
+    /** Takes the holder to a point, or to the nearest place on the way where they fit. */
+    private static void land(ServerLevel level, Player holder, Vec3 point) {
+        Vec3 back = holder.position().subtract(point);
+        int steps = Math.max(1, (int) Math.ceil(back.length() * 4));
+
+        for (int i = 0; i < steps; i++) {
+            Vec3 spot = point.add(back.scale(i / (double) steps));
+            if (fits(level, holder, spot)) {
+                holder.teleportTo(spot.x, spot.y, spot.z);
+                holder.resetFallDistance();
+                return;
+            }
+        }
+    }
+
+    private static boolean fits(ServerLevel level, Player holder, Vec3 spot) {
+        return level.noCollision(holder, holder.getDimensions(holder.getPose()).makeBoundingBox(spot));
     }
 
     /** Actions that concern whoever is holding the item, whatever the shape found. */

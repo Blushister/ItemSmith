@@ -4,7 +4,10 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import com.itemsmith.Itemsmith;
+import com.itemsmith.ability.ItemRuntime;
 import com.itemsmith.editor.ItemStamp;
+import com.itemsmith.rule.ItemRules;
+import com.itemsmith.util.JsonStore;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -17,7 +20,6 @@ import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -93,26 +95,21 @@ public final class ItemLibrary {
             if (loaded != null) sink.accept(loaded);
         } catch (IOException | RuntimeException e) {
             // A corrupt library must not stop a server from starting. It is a shelf, not state.
-            Itemsmith.LOGGER.error("[Itemsmith] Could not read {}.", file.getFileName(), e);
+            JsonStore.setAside(file, e);
         }
     }
 
     public static void save() {
         if (entryFile == null || !dirty) return;
 
-        write(entryFile, ENTRIES);
-        write(stackFile, STACKS);
-        dirty = false;
-    }
-
-    private static void write(Path file, Object contents) {
-        try (Writer writer = Files.newBufferedWriter(file)) {
-            synchronized (ENTRIES) {
-                GSON.toJson(contents, writer);
-            }
-        } catch (IOException e) {
-            Itemsmith.LOGGER.error("[Itemsmith] Could not write {}.", file.getFileName(), e);
+        String entries;
+        String stacks;
+        synchronized (ENTRIES) {
+            entries = GSON.toJson(ENTRIES);
+            stacks = GSON.toJson(STACKS);
         }
+        // The items first: an entry without its item could never be handed out.
+        dirty = !(JsonStore.write(stackFile, stacks) && JsonStore.write(entryFile, entries));
     }
 
     public static void clear() {
@@ -228,12 +225,18 @@ public final class ItemLibrary {
         if (stack.isEmpty()) return ItemStack.EMPTY;
 
         int edition = entry.nextEdition();
+        // Tried in hand before it was put away: neither that owner nor that wear goes with it.
+        ItemRules.releaseOwner(stack);
+        ItemRuntime.reset(stack);
+        boolean expires = ItemRules.expireHours(stack) > 0;
         CustomData.update(DataComponents.CUSTOM_DATA, stack, root -> {
             CompoundTag stamp = root.contains(ItemStamp.ROOT)
                     ? root.getCompound(ItemStamp.ROOT) : new CompoundTag();
 
             stamp.putString(ItemStamp.KEY_LIBRARY, entry.id());
             stamp.putInt(ItemStamp.KEY_EDITION, edition);
+            // Its hours run from the day it is given, not from the day it was made.
+            if (expires) stamp.putLong(ItemStamp.KEY_TIMESTAMP, System.currentTimeMillis());
             if (entry.limit() > 0) stamp.putInt(ItemStamp.KEY_EDITION_OF, entry.limit());
             if (!entry.occasion().isEmpty()) {
                 stamp.putString(ItemStamp.KEY_OCCASION, entry.occasion());

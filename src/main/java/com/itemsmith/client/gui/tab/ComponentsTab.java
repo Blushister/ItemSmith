@@ -210,7 +210,8 @@ public final class ComponentsTab implements EditorTab {
 
         flagRowY[1] = y;
         boolean hideAttributes = state.hideAttributes();
-        screen.addTabWidget(toggle(valueX, y, valueW, hideAttributes, editable, () -> {
+        screen.addTabWidget(toggle(valueX, y, valueW, hideAttributes,
+                state.may(PermissionNodes.STATS), () -> {
             state.hideAttributes(!hideAttributes);
             screen.refreshLayout();
         }));
@@ -218,7 +219,8 @@ public final class ComponentsTab implements EditorTab {
 
         flagRowY[2] = y;
         boolean hideEnchantments = state.hideEnchantments();
-        screen.addTabWidget(toggle(valueX, y, valueW, hideEnchantments, editable, () -> {
+        screen.addTabWidget(toggle(valueX, y, valueW, hideEnchantments,
+                state.may(PermissionNodes.STATS), () -> {
             state.hideEnchantments(!hideEnchantments);
             screen.refreshLayout();
         }));
@@ -226,7 +228,8 @@ public final class ComponentsTab implements EditorTab {
 
         flagRowY[3] = y;
         boolean hideUnbreakable = state.hideUnbreakable();
-        screen.addTabWidget(toggle(valueX, y, valueW, hideUnbreakable, editable, () -> {
+        screen.addTabWidget(toggle(valueX, y, valueW, hideUnbreakable,
+                state.may(PermissionNodes.STATS), () -> {
             state.hideUnbreakable(!hideUnbreakable);
             screen.refreshLayout();
         }));
@@ -234,7 +237,8 @@ public final class ComponentsTab implements EditorTab {
 
         flagRowY[4] = y;
         boolean hideAdditional = state.hideAdditionalTooltip();
-        screen.addTabWidget(toggle(valueX, y, valueW, hideAdditional, editable, () -> {
+        screen.addTabWidget(toggle(valueX, y, valueW, hideAdditional,
+                state.may(PermissionNodes.APPEARANCE), () -> {
             state.hideAdditionalTooltip(!hideAdditional);
             screen.refreshLayout();
         }));
@@ -242,7 +246,8 @@ public final class ComponentsTab implements EditorTab {
 
         flagRowY[5] = y;
         boolean hideAll = state.hideTooltip();
-        screen.addTabWidget(toggle(valueX, y, valueW, hideAll, editable, () -> {
+        screen.addTabWidget(toggle(valueX, y, valueW, hideAll,
+                state.may(PermissionNodes.APPEARANCE), () -> {
             state.hideTooltip(!hideAll);
             screen.refreshLayout();
         }));
@@ -255,7 +260,8 @@ public final class ComponentsTab implements EditorTab {
 
         ruleRowY[0] = y;
         boolean soulbound = state.soulbound();
-        screen.addTabWidget(toggle(valueX, y, valueW, soulbound, editable, () -> {
+        screen.addTabWidget(toggle(valueX, y, valueW, soulbound,
+                state.may(PermissionNodes.ABILITIES), () -> {
             state.soulbound(!soulbound);
             screen.refreshLayout();
         }));
@@ -263,7 +269,8 @@ public final class ComponentsTab implements EditorTab {
 
         ruleRowY[1] = y;
         boolean ownerLock = state.ownerLock();
-        screen.addTabWidget(toggle(valueX, y, valueW, ownerLock, editable, () -> {
+        screen.addTabWidget(toggle(valueX, y, valueW, ownerLock,
+                state.may(PermissionNodes.ABILITIES), () -> {
             state.ownerLock(!ownerLock);
             screen.refreshLayout();
         }));
@@ -274,7 +281,7 @@ public final class ComponentsTab implements EditorTab {
                 Component.literal(""));
         expire.setMaxLength(5);
         expire.setValue(state.expireHours() == 0 ? "" : String.valueOf(state.expireHours()));
-        expire.setEditable(editable);
+        expire.setEditable(state.may(PermissionNodes.ABILITIES));
         expire.setFilter(text -> text.matches("\\d{0,5}"));
         expire.setResponder(text -> {
             Integer parsed = AppearanceTab.parseIntOrNull(text);

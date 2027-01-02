@@ -288,8 +288,7 @@ public final class EditorScreen extends Screen {
         // off entirely rather than letting the server refuse the packet later.
         addChromeWidget(SmithButton.accent(
                 gx + guiWidth - PAD - buttonW, buttonY, buttonW, 15,
-                Component.translatable("itemsmith.ui.apply"), this::apply)
-                .enabled(state.customDataValid()));
+                Component.translatable("itemsmith.ui.apply"), this::apply));
         addChromeWidget(SmithButton.neutral(
                 gx + guiWidth - PAD - buttonW * 2 - 4, buttonY, buttonW, 15,
                 Component.translatable("itemsmith.ui.cancel"), this::onClose));
@@ -590,6 +589,14 @@ public final class EditorScreen extends Screen {
                 return true;
             }
         }
+        // A row scrolled half out of view still lies under the footer: there, only the
+        // footer's own buttons answer.
+        if (mouseY < contentTop || mouseY > contentBottom) {
+            for (AbstractWidget widget : chromeWidgets) {
+                if (widget.mouseClicked(mouseX, mouseY, button)) return true;
+            }
+            return false;
+        }
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
 
         // Last refusal: a gesture the widgets did not claim may still belong to the tab.
@@ -624,6 +631,12 @@ public final class EditorScreen extends Screen {
     }
 
     private void apply() {
+        // The raw tag may have been broken since the button was drawn.
+        if (!state.customDataValid()) {
+            status = Component.literal(String.valueOf(state.customDataError()));
+            statusColor = Theme.DANGER;
+            return;
+        }
         PacketDistributor.sendToServer(new ApplyEditPayload(state.sessionId(), state.toStack()));
     }
 

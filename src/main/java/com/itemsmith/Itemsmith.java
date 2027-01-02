@@ -90,8 +90,6 @@ public final class Itemsmith {
     }
 
     private static void onServerStopped(ServerStoppedEvent event) {
-        com.itemsmith.rule.RuleHandlers.returnStashed(event.getServer());
-
         EditJournal.save();
         EditJournal.clear();
         RevocationRegistry.save();
@@ -104,7 +102,6 @@ public final class Itemsmith {
         com.itemsmith.ability.AbilityTestHandler.clear();
         com.itemsmith.ability.AbilitySchedule.clear();
         SESSIONS.clear();
-        RuleHandlers.clear();
         com.itemsmith.visual.model.ServerModels.clear();
     }
 

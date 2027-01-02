@@ -2,6 +2,7 @@ package com.itemsmith.client.state;
 
 import com.itemsmith.client.color.GradientBuilder;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -36,9 +37,11 @@ public final class EditorState {
 
     // -- appearance ----------------------------------------------------------
 
+    private final Written writtenName;
     private String nameText;
     private final List<Integer> nameStops = new ArrayList<>();
 
+    private final Written writtenItemName;
     private String itemNameText;
     private final List<Integer> itemNameStops = new ArrayList<>();
 
@@ -56,6 +59,7 @@ public final class EditorState {
     private Integer repairCost;
     private Integer maxStackSize;
 
+    private final DataComponentType<ItemEnchantments> enchantmentsType;
     private final List<EnchantEntry> enchantments = new ArrayList<>();
     private final List<AttributeEntry> attributes = new ArrayList<>();
 
@@ -96,10 +100,37 @@ public final class EditorState {
     private String customDataSnbt;
     private String customDataError;
 
+    /**
+     * A text as it was on the item. Left alone it goes back untouched; once edited, bold,
+     * italics and the rest of its first letters' style carry over to the new one.
+     */
+    private record Written(Component whole, String text, List<Integer> stops, Style style) {
+
+        static Written of(@javax.annotation.Nullable Component whole) {
+            if (whole == null) return new Written(null, "", List.of(), Style.EMPTY);
+
+            Style first = whole.<Style>visit((style, text) ->
+                    text.isEmpty() ? Optional.empty() : Optional.of(style), Style.EMPTY)
+                    .orElse(Style.EMPTY);
+            return new Written(whole, whole.getString(), extractStops(whole), first);
+        }
+
+        Component rewrite(String newText, List<Integer> newStops) {
+            if (whole != null && newText.equals(text) && newStops.equals(stops)) return whole;
+            return GradientBuilder.styled(colour(newText, newStops), style);
+        }
+    }
+
     /** One lore row: its text and the colour stops applied across it. */
     public static final class LoreLine {
         public String text;
         public final List<Integer> stops = new ArrayList<>();
+        private Written written = Written.of(null);
+
+        private LoreLine(Component line) {
+            this(line.getString(), extractStops(line));
+            this.written = Written.of(line);
+        }
 
         public LoreLine(String text, List<Integer> stops) {
             this.text = text == null ? "" : text;
@@ -140,23 +171,28 @@ public final class EditorState {
         }
     }
 
+    /** What an edit of nothing would build; made on first use. */
+    private ItemStack untouched;
+
     public EditorState(UUID sessionId, ItemStack original, Set<String> grantedNodes) {
         this.sessionId = sessionId;
         this.original = original.copy();
         this.grantedNodes = Set.copyOf(grantedNodes);
 
         Component customName = original.get(DataComponents.CUSTOM_NAME);
+        this.writtenName = Written.of(customName);
         this.nameText = customName == null ? "" : customName.getString();
         if (customName != null) nameStops.addAll(extractStops(customName));
 
         Component itemName = original.get(DataComponents.ITEM_NAME);
+        this.writtenItemName = Written.of(itemName);
         this.itemNameText = itemName == null ? "" : itemName.getString();
         if (itemName != null) itemNameStops.addAll(extractStops(itemName));
 
         ItemLore existingLore = original.get(DataComponents.LORE);
         if (existingLore != null) {
             for (Component line : existingLore.lines()) {
-                lore.add(new LoreLine(line.getString(), extractStops(line)));
+                lore.add(new LoreLine(line));
             }
         }
 
@@ -176,7 +212,10 @@ public final class EditorState {
                 original.get(DataComponents.UNBREAKABLE);
         this.hideUnbreakable = sturdy != null && !sturdy.showInTooltip();
 
-        ItemEnchantments existing = original.get(DataComponents.ENCHANTMENTS);
+        // A book holds its enchantments for an anvil, in a component of their own.
+        this.enchantmentsType = original.has(DataComponents.STORED_ENCHANTMENTS)
+                ? DataComponents.STORED_ENCHANTMENTS : DataComponents.ENCHANTMENTS;
+        ItemEnchantments existing = original.get(enchantmentsType);
         if (existing != null) {
             // The flag has no getter; asking for the shown version and comparing answers it.
             this.hideEnchantments = !existing.isEmpty() && !existing.withTooltip(true).equals(existing);
@@ -195,6 +234,9 @@ public final class EditorState {
             }
             this.hideAttributes = !modifiers.showInTooltip();
         }
+        // Armour keeps its values on the item type, not on the stack. Left unlisted, the
+        // first attribute added here would replace them all.
+        if (attributes.isEmpty()) attributes.addAll(defaults());
 
         net.minecraft.world.food.FoodProperties food = original.get(DataComponents.FOOD);
         if (food != null) {
@@ -287,8 +329,8 @@ public final class EditorState {
 
     /** The custom name exactly as it will look in game -- what the preview renders. */
     public Component nameComponent() {
-        if (!nameText.isEmpty()) return colour(nameText, nameStops);
-        if (!itemNameText.isEmpty()) return colour(itemNameText, itemNameStops);
+        if (!nameText.isEmpty()) return writtenName.rewrite(nameText, nameStops);
+        if (!itemNameText.isEmpty()) return writtenItemName.rewrite(itemNameText, itemNameStops);
         return original.getItem().getName(original);
     }
 
@@ -315,7 +357,7 @@ public final class EditorState {
 
     public List<Component> loreComponents() {
         List<Component> components = new ArrayList<>(lore.size());
-        for (LoreLine line : lore) components.add(colour(line.text, line.stops));
+        for (LoreLine line : lore) components.add(line.written.rewrite(line.text, line.stops));
         return components;
     }
 
@@ -592,8 +634,47 @@ public final class EditorState {
 
     // -- output --------------------------------------------------------------
 
-    /** Rebuilds the stack from the original plus every edit made in the screen. */
+    /**
+     * The original with every edit made in the screen.
+     *
+     * <p>The fields hold only part of each component, so one is written only when what the
+     * screen says about it has changed; anything else keeps what the fields cannot express.</p>
+     */
     public ItemStack toStack() {
+        if (untouched == null) {
+            untouched = new EditorState(sessionId, original, grantedNodes).rebuild();
+        }
+        ItemStack rebuilt = rebuild();
+        ItemStack stack = original.copy();
+
+        java.util.Set<DataComponentType<?>> types =
+                new java.util.LinkedHashSet<>(rebuilt.getComponents().keySet());
+        types.addAll(untouched.getComponents().keySet());
+        for (DataComponentType<?> type : types) {
+            if (!java.util.Objects.equals(rebuilt.get(type), untouched.get(type)) || outdated(type)) {
+                copy(rebuilt, stack, type);
+            }
+        }
+        return stack;
+    }
+
+    /** Data an older version wrote that has to be rewritten even when nothing was touched. */
+    private boolean outdated(DataComponentType<?> type) {
+        if (type == DataComponents.CUSTOM_DATA) {
+            return com.itemsmith.ability.LegacyEffects.needsMigration(original);
+        }
+        if (type != DataComponents.ATTRIBUTE_MODIFIERS) return false;
+
+        ItemAttributeModifiers own = original.get(DataComponents.ATTRIBUTE_MODIFIERS);
+        return own != null && own.modifiers().stream()
+                .anyMatch(entry -> !com.itemsmith.editor.ModifierIds.keeps(entry.modifier().id()));
+    }
+
+    private static <T> void copy(ItemStack from, ItemStack to, DataComponentType<T> type) {
+        applyOrRemove(to, type, from.get(type), false);
+    }
+
+    private ItemStack rebuild() {
         ItemStack stack = original.copy();
 
         // Written first so that everything below -- the name, the lore -- lands on top of what
@@ -601,9 +682,10 @@ public final class EditorState {
         com.itemsmith.compat.apotheosis.ApotheosisCompat.apply(stack, gear);
 
         applyOrRemove(stack, DataComponents.CUSTOM_NAME,
-                nameText.isEmpty() ? null : colour(nameText, nameStops));
+                nameText.isEmpty() ? null : writtenName.rewrite(nameText, nameStops));
         applyOrRemove(stack, DataComponents.ITEM_NAME,
-                itemNameText.isEmpty() ? null : colour(itemNameText, itemNameStops));
+                itemNameText.isEmpty() ? null
+                        : writtenItemName.rewrite(itemNameText, itemNameStops));
         applyOrRemove(stack, DataComponents.LORE,
                 lore.isEmpty() ? null : new ItemLore(loreComponents()));
         applyOrRemove(stack, DataComponents.RARITY, rarity);
@@ -611,10 +693,13 @@ public final class EditorState {
         applyOrRemove(stack, DataComponents.CUSTOM_MODEL_DATA,
                 customModelData == null ? null : new CustomModelData(customModelData));
 
-        applyOrRemove(stack, DataComponents.MAX_DAMAGE, maxDamage);
+        // Outside these bounds the game cannot save the item, nor the player carrying it.
+        applyOrRemove(stack, DataComponents.MAX_DAMAGE,
+                maxDamage == null ? null : Math.max(1, maxDamage));
         applyOrRemove(stack, DataComponents.DAMAGE, damage);
         applyOrRemove(stack, DataComponents.REPAIR_COST, repairCost);
-        applyOrRemove(stack, DataComponents.MAX_STACK_SIZE, maxStackSize);
+        applyOrRemove(stack, DataComponents.MAX_STACK_SIZE,
+                maxStackSize == null ? null : Math.max(1, Math.min(99, maxStackSize)));
 
         if (unbreakable) {
             stack.set(DataComponents.UNBREAKABLE, new net.minecraft.world.item.component.Unbreakable(!hideUnbreakable));
@@ -623,20 +708,20 @@ public final class EditorState {
         }
 
         if (enchantments.isEmpty()) {
-            stack.remove(DataComponents.ENCHANTMENTS);
+            applyOrRemove(stack, enchantmentsType, null);
         } else {
             ItemEnchantments.Mutable builder = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
             for (EnchantEntry entry : enchantments) {
                 builder.set(entry.enchantment, entry.level);
             }
-            stack.set(DataComponents.ENCHANTMENTS,
+            stack.set(enchantmentsType,
                     builder.toImmutable().withTooltip(!hideEnchantments));
         }
 
         // Hiding the lines needs the component even with nothing in it: an empty one still
         // leaves the item its own modifiers, it only stops them being listed.
         if (attributes.isEmpty() && !hideAttributes) {
-            stack.remove(DataComponents.ATTRIBUTE_MODIFIERS);
+            applyOrRemove(stack, DataComponents.ATTRIBUTE_MODIFIERS, null);
         } else {
             ItemAttributeModifiers.Builder builder = ItemAttributeModifiers.builder();
             // A modifier keeps its own id: the game prints a weapon's base damage differently by
@@ -646,9 +731,8 @@ public final class EditorState {
                 AttributeEntry entry = attributes.get(i);
                 String holder = entry.attribute.getRegisteredName();
                 net.minecraft.resources.ResourceLocation id = entry.id;
-                if (id == null || !used.add(holder + ' ' + id)) {
-                    id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
-                            "itemsmith", "modifier_" + i);
+                if (!com.itemsmith.editor.ModifierIds.keeps(id) || !used.add(holder + ' ' + id)) {
+                    id = com.itemsmith.editor.ModifierIds.fresh(sessionId, i);
                 }
                 builder.add(entry.attribute,
                         new net.minecraft.world.entity.ai.attributes.AttributeModifier(
@@ -674,24 +758,42 @@ public final class EditorState {
         return stack;
     }
 
+    private List<AttributeEntry> defaults() {
+        List<AttributeEntry> found = new ArrayList<>();
+        for (ItemAttributeModifiers.Entry entry
+                : original.getItem().getDefaultAttributeModifiers(original).modifiers()) {
+            AttributeEntry own = new AttributeEntry(entry.attribute(),
+                    entry.modifier().amount(), entry.modifier().operation(), entry.slot());
+            own.id = entry.modifier().id();
+            found.add(own);
+        }
+        return found;
+    }
+
     private void applyComponents(ItemStack stack) {
         if (foodNutrition == null && foodSaturation == null && !foodAlwaysEat) {
             stack.remove(DataComponents.FOOD);
         } else {
+            net.minecraft.world.food.FoodProperties own = original.get(DataComponents.FOOD);
             stack.set(DataComponents.FOOD, new net.minecraft.world.food.FoodProperties(
                     foodNutrition == null ? 0 : foodNutrition,
                     foodSaturation == null ? 0f : foodSaturation,
                     foodAlwaysEat,
-                    1.6F, // vanilla default eat time in seconds
-                    Optional.empty(),
-                    List.of()));
+                    own == null ? 1.6F : own.eatSeconds(), // 1.6 is the vanilla eating time
+                    own == null ? Optional.empty() : own.usingConvertsTo(),
+                    own == null ? List.of() : own.effects()));
         }
 
-        if (potion == null) {
-            stack.remove(DataComponents.POTION_CONTENTS);
+        net.minecraft.world.item.alchemy.PotionContents held =
+                original.get(DataComponents.POTION_CONTENTS);
+        if (potion == null && (held == null || held.potion().isPresent())) {
+            applyOrRemove(stack, DataComponents.POTION_CONTENTS, null);
         } else {
             stack.set(DataComponents.POTION_CONTENTS,
-                    new net.minecraft.world.item.alchemy.PotionContents(potion));
+                    new net.minecraft.world.item.alchemy.PotionContents(
+                            Optional.ofNullable(potion),
+                            held == null ? Optional.empty() : held.customColor(),
+                            held == null ? List.of() : held.customEffects()));
         }
 
         unit(stack, DataComponents.FIRE_RESISTANT, fireResistant);
@@ -735,13 +837,21 @@ public final class EditorState {
         }
     }
 
-    private static <T> void applyOrRemove(ItemStack stack,
-                                          net.minecraft.core.component.DataComponentType<T> type,
-                                          T value) {
-        if (value == null) {
+    private static <T> void applyOrRemove(ItemStack stack, DataComponentType<T> type, T value) {
+        applyOrRemove(stack, type, value, true);
+    }
+
+    /**
+     * @param orDefault give a cleared field back what the item type has: a sword without the
+     *                  enchantments component, empty as it is, can no longer be enchanted
+     */
+    private static <T> void applyOrRemove(ItemStack stack, DataComponentType<T> type, T value,
+                                          boolean orDefault) {
+        T set = value == null && orDefault ? stack.getItem().components().get(type) : value;
+        if (set == null) {
             stack.remove(type);
         } else {
-            stack.set(type, value);
+            stack.set(type, set);
         }
     }
 

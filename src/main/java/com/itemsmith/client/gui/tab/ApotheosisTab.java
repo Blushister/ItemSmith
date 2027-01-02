@@ -200,7 +200,9 @@ public final class ApotheosisTab implements EditorTab {
         // Affixes and gems that no longer fit are dropped on the way in, not only when the
         // band changes. An item edited before the editor could check them still carries them,
         // and Apotheosis has been ignoring them all along.
-        state.gear(pruned(state, state.gear().rarity()));
+        if (editable && !ApotheosisCompat.rarityIds().isEmpty()) {
+            state.gear(pruned(state, state.gear().rarity()));
+        }
 
         chosenAffixes = List.copyOf(state.gear().affixes().keySet());
         affixChoices = searchAffixes(state);

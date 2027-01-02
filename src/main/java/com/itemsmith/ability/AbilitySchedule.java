@@ -40,8 +40,12 @@ public final class AbilitySchedule {
      * it could do about being told no.</p>
      */
     public static void in(ServerLevel level, int ticks, Runnable action) {
+        if (PENDING.size() < MAX_PENDING) always(level, ticks, action);
+    }
+
+    /** The same past the cap, for what ends an effect: dropping it would make it permanent. */
+    public static void always(ServerLevel level, int ticks, Runnable action) {
         if (level == null || action == null) return;
-        if (PENDING.size() >= MAX_PENDING) return;
 
         int delay = Math.max(1, Math.min(MAX_DELAY_TICKS, ticks));
         PENDING.add(new Task(level, level.getGameTime() + delay, action));

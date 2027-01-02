@@ -4,6 +4,8 @@ import com.itemsmith.Itemsmith;
 import com.itemsmith.visual.ItemSkin;
 import com.itemsmith.visual.model.ModelData;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
@@ -58,6 +60,15 @@ public final class CustomSkinModels {
         return MODELS.get(skin.id());
     }
 
+    /** Writes the vertices of a model that has a mesh; false when it has none. */
+    public static boolean draw(BakedModel model, PoseStack.Pose pose, VertexConsumer out, int light, int overlay) {
+        QuadMesh mesh = model instanceof Pass pass ? pass.mesh : SkinModels.mesh(model);
+        if (mesh == null) return false;
+
+        mesh.draw(pose, out, light, overlay);
+        return true;
+    }
+
     /** One payload from the server; must run on the client thread. */
     public static void accept(String name, byte[] bytes) {
         if (name.isEmpty()) {
@@ -92,19 +103,37 @@ public final class CustomSkinModels {
     private static Pass pass(String path, byte[] png, ModelData data, int texture, boolean glow)
             throws IOException {
         ResourceLocation location = ResourceLocation.fromNamespaceAndPath(Itemsmith.MOD_ID, "server_model/" + path);
-        Minecraft.getInstance().getTextureManager()
-                .register(location, new DynamicTexture(NativeImage.read(png)));
+        NativeImage image = NativeImage.read(png);
+        Minecraft.getInstance().getTextureManager().register(location, new DynamicTexture(image));
         TEXTURES.add(location);
 
         TextureAtlasSprite sprite = Minecraft.getInstance()
                 .getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(MissingTextureAtlasSprite.getLocation());
         List<BakedQuad> quads = new ArrayList<>();
         for (int i = 0; i < data.quads().size(); i++) {
-            if (data.quadTextures()[i] == texture) {
+            // Most faces of a model have nothing lit on them: drawing those again shows nothing.
+            if (data.quadTextures()[i] == texture && (!glow || lit(image, data.quads().get(i)))) {
                 quads.add(bake(data.quads().get(i), sprite, glow));
             }
         }
         return new Pass(quads, RenderType.entityCutoutNoCull(location));
+    }
+
+    /** Whether any pixel under the face would survive the cutout. */
+    private static boolean lit(NativeImage image, float[] quad) {
+        float minU = Math.min(quad[3], quad[13]);
+        float maxU = Math.max(quad[3], quad[13]);
+        float minV = Math.min(quad[4], quad[14]);
+        float maxV = Math.max(quad[4], quad[14]);
+
+        int right = Math.min(image.getWidth() - 1, (int) Math.ceil(maxU * image.getWidth()) - 1);
+        int bottom = Math.min(image.getHeight() - 1, (int) Math.ceil(maxV * image.getHeight()) - 1);
+        for (int y = Math.max(0, (int) (minV * image.getHeight())); y <= bottom; y++) {
+            for (int x = Math.max(0, (int) (minU * image.getWidth())); x <= right; x++) {
+                if ((image.getPixelRGBA(x, y) >>> 24) > 25) return true;
+            }
+        }
+        return false;
     }
 
     private static BakedQuad bake(float[] quad, TextureAtlasSprite sprite, boolean glow) {
@@ -225,10 +254,12 @@ public final class CustomSkinModels {
 
     private static final class Pass extends Flat {
         private final List<BakedQuad> quads;
+        private final QuadMesh mesh;
         private final RenderType type;
 
         Pass(List<BakedQuad> quads, RenderType type) {
             this.quads = quads;
+            this.mesh = QuadMesh.accepts(quads) ? new QuadMesh(quads) : null;
             this.type = type;
         }
 

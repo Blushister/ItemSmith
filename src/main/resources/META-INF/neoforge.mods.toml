@@ -11,6 +11,9 @@ displayName = "${mod_name}"
 authors = "${mod_authors}"
 description = '''${mod_description}'''
 
+[[mixins]]
+config = "itemsmith.mixins.json"
+
 # Mixins into other mods, each gated on the mod it targets. NeoForge's own documentation
 # asks for requiredMods whenever a config reaches into another mod: without it the config is
 # loaded on every server, including the ones where its targets do not exist.

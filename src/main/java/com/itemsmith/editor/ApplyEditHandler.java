@@ -66,6 +66,9 @@ public final class ApplyEditHandler {
                 ItemsmithConfig.INSTANCE.maxDurability.get());
 
         ValidationResult result = EditValidator.validate(payload.edited(), session, grantedNodes, limits);
+        if (result.ok()) {
+            result = EditValidator.validateSaveable(payload.edited(), player.registryAccess());
+        }
         if (!result.ok()) {
             refuse(player, result.messageKey(), result.detail());
             return;

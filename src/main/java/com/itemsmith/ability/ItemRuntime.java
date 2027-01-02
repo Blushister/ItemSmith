@@ -65,6 +65,17 @@ public final class ItemRuntime {
         update(stack, root -> root.putInt(KEY_COUNTER, root.getInt(KEY_COUNTER) + 1));
     }
 
+    /** Back to an item that never fired anything. */
+    public static void reset(ItemStack stack) {
+        CompoundTag root = itemsmithTag(stack);
+        if (root == null || !(root.contains(KEY_COOLDOWNS) || root.contains(KEY_COUNTER))) return;
+
+        update(stack, tag -> {
+            tag.remove(KEY_COOLDOWNS);
+            tag.remove(KEY_COUNTER);
+        });
+    }
+
     // -- plumbing ------------------------------------------------------------
 
     private static CompoundTag itemsmithTag(ItemStack stack) {

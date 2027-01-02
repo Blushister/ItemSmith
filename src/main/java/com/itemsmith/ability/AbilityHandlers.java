@@ -1,7 +1,9 @@
 package com.itemsmith.ability;
 
+import com.itemsmith.rule.ItemRules;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.common.NeoForge;
@@ -39,6 +41,10 @@ public final class AbilityHandlers {
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOW,
                 AbilityHandlers::onAttack);
         NeoForge.EVENT_BUS.addListener(AbilityHandlers::onHurt);
+        // Before onKill and everyone else who counts deaths: this one may not happen.
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGH,
+                AbilityHandlers::onDying);
+        NeoForge.EVENT_BUS.addListener(AbilityRunner::onEntityJoin);
         NeoForge.EVENT_BUS.addListener(AbilityHandlers::onKill);
         NeoForge.EVENT_BUS.addListener(AbilityHandlers::onMine);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOW,
@@ -55,7 +61,7 @@ public final class AbilityHandlers {
     }
 
     /**
-     * Runs before mitigation, so an ability can absorb a killing blow.
+     * Runs before mitigation, so an ability can shield its holder from the blow.
      *
      * <p>Every worn and held slot is checked, not just the main hand: a last-stand charm
      * belongs in a pocket, not in your sword arm.</p>
@@ -63,26 +69,48 @@ public final class AbilityHandlers {
     private static void onHurt(LivingIncomingDamageEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
 
-        float healthAfter = player.getHealth() - event.getAmount();
-
         for (ItemStack stack : player.getAllSlots()) {
-            if (!AbilityStorage.mayHaveAbilities(stack)) continue;
+            if (!usable(stack, player)) continue;
 
             for (AbilityStorage.Slotted slotted : AbilityStorage.forTrigger(stack, Trigger.ON_HURT)) {
                 Ability ability = slotted.ability();
 
-                // A cheat-death ability only spends itself on a blow that would actually
-                // kill; firing it on every scratch would waste it within seconds.
-                if (savesFromDeath(ability) && healthAfter > 0) continue;
+                // Kept for the blow that kills, in onDying.
+                if (savesFromDeath(ability)) continue;
 
-                if (AbilityRunner.run(player.serverLevel(), player, stack, ability,
-                        AbilityRunner.Origin.of(event.getSource().getEntity()), slotted.slot())
-                        && savesFromDeath(ability)) {
+                AbilityRunner.run(player.serverLevel(), player, stack, ability,
+                        AbilityRunner.Origin.of(event.getSource().getEntity()), slotted.slot());
+            }
+        }
+    }
+
+    /**
+     * Judged on the death itself: only then are armour, shields, absorption and a totem all
+     * accounted for. The void and /kill still kill, as they do through a totem.
+     */
+    private static void onDying(LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
+
+        for (ItemStack stack : player.getAllSlots()) {
+            if (!usable(stack, player)) continue;
+
+            for (AbilityStorage.Slotted slotted : AbilityStorage.forTrigger(stack, Trigger.ON_HURT)) {
+                if (!savesFromDeath(slotted.ability())) continue;
+
+                if (AbilityRunner.run(player.serverLevel(), player, stack, slotted.ability(),
+                        AbilityRunner.Origin.of(event.getSource().getEntity()), slotted.slot())) {
                     event.setCanceled(true);
+                    if (player.getHealth() <= 0) player.setHealth(1.0F);
                     return;
                 }
             }
         }
+    }
+
+    private static boolean usable(ItemStack stack, Player player) {
+        return AbilityStorage.mayHaveAbilities(stack)
+                && !ItemRules.isStranger(stack, player.getUUID());
     }
 
     private static boolean savesFromDeath(Ability ability) {
@@ -102,7 +130,8 @@ public final class AbilityHandlers {
 
     private static void onMine(BlockEvent.BreakEvent event) {
         if (!(event.getPlayer() instanceof ServerPlayer player)) return;
-        if (!(event.getLevel() instanceof ServerLevel) || mining || event.isCanceled()) return;
+        if (!(event.getLevel() instanceof ServerLevel) || event.isCanceled()) return;
+        if (mining || AbilityRunner.isShattering()) return;
 
         // A shatter ability breaks blocks, which fires this event again for each of them.
         // The guard is what stops one swing from consuming the whole chunk.
@@ -146,7 +175,7 @@ public final class AbilityHandlers {
      */
     private static boolean fire(Player player, ItemStack stack, Trigger trigger,
                                 AbilityRunner.Origin origin) {
-        if (!AbilityStorage.mayHaveAbilities(stack)) return false;
+        if (!usable(stack, player)) return false;
         if (!(player.level() instanceof ServerLevel level)) return false;
 
         List<AbilityStorage.Slotted> abilities = AbilityStorage.forTrigger(stack, trigger);

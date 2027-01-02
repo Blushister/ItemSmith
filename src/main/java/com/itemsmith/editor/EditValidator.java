@@ -40,6 +40,21 @@ public final class EditValidator {
     public static final String KEY_SESSION_EXPIRED = "itemsmith.reject.session_expired";
     public static final String KEY_APOTHEOSIS = "itemsmith.reject.apotheosis";
 
+    public static final String KEY_UNSAVEABLE = "itemsmith.reject.unsaveable";
+
+    /**
+     * Refuses what the game could hold but not write: the network takes a stack size of 500,
+     * then every save of the player carrying it fails.
+     */
+    public static ValidationResult validateSaveable(ItemStack edited,
+                                                    net.minecraft.core.HolderLookup.Provider registries) {
+        return ItemStack.CODEC.encodeStart(
+                        registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), edited)
+                .error()
+                .map(error -> ValidationResult.rejected(KEY_UNSAVEABLE, error.message()))
+                .orElseGet(ValidationResult::accepted);
+    }
+
     /** Numeric ceilings, read from config and passed in so this class stays testable. */
     public record Limits(double maxAttributeAmount, int maxEnchantmentLevel, int maxDurability) {}
 
@@ -50,7 +65,8 @@ public final class EditValidator {
      * world, not about the submitted stack.</p>
      */
     public static ValidationResult validateSlotUnchanged(ItemStack liveSlotStack, EditSession session) {
-        if (!ItemStack.matches(liveSlotStack, session.original())) {
+        // An item that works while held writes its own cooldown with the editor open.
+        if (!ItemStack.matches(withoutRuntime(liveSlotStack), withoutRuntime(session.original()))) {
             return ValidationResult.rejected(KEY_SLOT_CHANGED);
         }
         return ValidationResult.accepted();
@@ -79,7 +95,7 @@ public final class EditValidator {
             return ValidationResult.rejected(KEY_ITEM_CHANGED);
         }
 
-        if (edited.getCount() < 1 || edited.getCount() > original.getMaxStackSize()) {
+        if (edited.getCount() != original.getCount()) {
             return ValidationResult.rejected(KEY_COUNT, String.valueOf(edited.getCount()));
         }
 
@@ -126,8 +142,10 @@ public final class EditValidator {
 
     /** Keys Itemsmith owns, including the runtime ones a player never edits directly. */
     private static final String[] MANAGED_KEYS =
-            {"abilities", "rules", "aura", "label", "skin", "cooldowns", "counter",
-             "library", "edition", "edition_of", "occasion"};
+            {"abilities", "rules", "aura", "label", "skin", "cooldowns", "counter"};
+
+    /** What a worn ability writes on the item by itself, at any moment. */
+    private static final String[] RUNTIME_KEYS = {"cooldowns", "counter"};
 
     /** The curated gameplay structures, gated by {@link PermissionNodes#ABILITIES}. */
     private static final String[] ABILITY_KEYS = {"abilities", "rules"};
@@ -181,6 +199,19 @@ public final class EditValidator {
         return tag;
     }
 
+    private static ItemStack withoutRuntime(ItemStack stack) {
+        if (!stack.has(DataComponents.CUSTOM_DATA)) return stack;
+
+        ItemStack copy = stack.copy();
+        CustomData.update(DataComponents.CUSTOM_DATA, copy, tag -> {
+            if (!tag.contains(ItemStamp.ROOT)) return;
+            CompoundTag root = tag.getCompound(ItemStamp.ROOT);
+            for (String key : RUNTIME_KEYS) root.remove(key);
+            if (root.isEmpty()) tag.remove(ItemStamp.ROOT);
+        });
+        return copy;
+    }
+
     /** Components whose value differs between the two stacks, in either direction. */
     static Set<DataComponentType<?>> changedComponents(ItemStack original, ItemStack edited) {
         Set<DataComponentType<?>> types = new HashSet<>();
@@ -205,7 +236,8 @@ public final class EditValidator {
         if (modifiers != null) {
             for (ItemAttributeModifiers.Entry entry : modifiers.modifiers()) {
                 double amount = Math.abs(entry.modifier().amount());
-                if (amount > limits.maxAttributeAmount()) {
+                // Written this way round so that NaN is refused too.
+                if (!(amount <= limits.maxAttributeAmount())) {
                     return ValidationResult.rejected(KEY_ATTRIBUTE_CAP, String.valueOf(amount));
                 }
             }

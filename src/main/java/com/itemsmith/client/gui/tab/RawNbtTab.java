@@ -83,7 +83,7 @@ public final class RawNbtTab implements EditorTab {
             int position = index;
             SmithEditBox box = new SmithEditBox(screen.fontRef(), x + 2, cursorY,
                     width - 4, FIELD_H, Component.literal(""));
-            box.setMaxLength(512);
+            box.setMaxLength(32767);
             box.setValue(lines.get(index));
             box.setEditable(editable);
             box.setResponder(value -> {
@@ -141,7 +141,7 @@ public final class RawNbtTab implements EditorTab {
 
         StringBuilder current = new StringBuilder();
         int depth = 0;
-        boolean quoted = false;
+        char quote = 0;
         boolean escaped = false;
 
         for (char c : snbt.toCharArray()) {
@@ -149,13 +149,16 @@ public final class RawNbtTab implements EditorTab {
                 escaped = false;
             } else if (c == '\\') {
                 escaped = true;
+            } else if (quote != 0) {
+                // The other kind of quote is an ordinary letter in here.
+                if (c == quote) quote = 0;
             } else if (c == '"' || c == '\'') {
-                quoted = !quoted;
-            } else if (!quoted && (c == '{' || c == '[')) {
+                quote = c;
+            } else if ((c == '{' || c == '[')) {
                 depth++;
-            } else if (!quoted && (c == '}' || c == ']')) {
+            } else if ((c == '}' || c == ']')) {
                 depth--;
-            } else if (!quoted && c == ',' && depth == 1) {
+            } else if (c == ',' && depth == 1) {
                 current.append(',');
                 result.add(current.toString());
                 current.setLength(0);

@@ -57,6 +57,7 @@ public final class LibraryScreen extends Screen {
     private String newName = "";
     private String newOccasion = "";
     private String newLimit = "";
+    private boolean givable;
     private int total;
     private int scroll;
 
@@ -80,10 +81,13 @@ public final class LibraryScreen extends Screen {
 
         // A row can vanish under the cursor -- somebody else deleting it, an edition running
         // out -- and buttons pointing at nothing are worse than buttons that went grey.
-        if (!selected.isEmpty() && find(selected) == null) {
-            selected = "";
-            rebuildWidgets();
-        }
+        LibraryEntry chosen = find(selected);
+        if (chosen == null) selected = "";
+        boolean nowGivable = chosen != null && !chosen.exhausted();
+        if (nowGivable != givable) rebuildWidgets();
+
+        // After an action the server answers with the whole shelf, whatever is being searched.
+        if (!page.filter().equals(filter)) refresh();
     }
 
     private LibraryEntry find(String id) {
@@ -177,7 +181,7 @@ public final class LibraryScreen extends Screen {
     private void save() {
         PacketDistributor.sendToServer(new LibraryPayloads.Act(
                 "", LibraryPayloads.Act.Action.SAVE,
-                newName + "|" + newOccasion + "|" + newLimit));
+                newName.replace('|', '/') + "|" + newOccasion.replace('|', '/') + "|" + newLimit));
 
         // Cleared straight away: leaving the last reward's name in the box is how the next one
         // ends up with the wrong label.
@@ -191,7 +195,7 @@ public final class LibraryScreen extends Screen {
     private void buildFooter() {
         LibraryEntry entry = find(selected);
         boolean chosen = entry != null;
-        boolean givable = chosen && !entry.exhausted();
+        givable = chosen && !entry.exhausted();
 
         int y = gy + guiHeight - FOOTER_H + 3;
         int buttonW = Math.min(74, (listW - 12) / 4);
@@ -202,7 +206,6 @@ public final class LibraryScreen extends Screen {
         who.setValue(recipient);
         who.setHint(Component.translatable("itemsmith.library.recipient")
                 .withStyle(s -> s.withColor(Theme.TEXT_MUTE)));
-        who.setResponder(text -> recipient = text);
         who.setEditable(givable);
         addWidget(who);
         widgets.add(who);
@@ -211,6 +214,10 @@ public final class LibraryScreen extends Screen {
                 Component.translatable("itemsmith.library.give"),
                 () -> act(LibraryPayloads.Act.Action.GIVE, recipient));
         give.enabled(givable && !recipient.isBlank());
+        who.setResponder(text -> {
+            recipient = text;
+            give.enabled(givable && !text.isBlank());
+        });
         addWidget(give);
         widgets.add(give);
 

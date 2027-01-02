@@ -643,7 +643,8 @@ public final class AppearanceTab implements EditorTab {
                                java.util.function.Consumer<String> onChange) {
         SmithEditBox box = new SmithEditBox(screen.fontRef(), x, y, width, FIELD_H,
                 Component.literal(""));
-        box.setMaxLength(maxLength);
+        // A longer text made by a command must not be cut by the first key pressed.
+        box.setMaxLength(Math.max(maxLength, value.length()));
         box.setValue(value);
         box.setEditable(editable);
         box.setResponder(onChange);

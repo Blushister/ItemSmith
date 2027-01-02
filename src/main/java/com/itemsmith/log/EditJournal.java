@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import com.itemsmith.Itemsmith;
+import com.itemsmith.util.JsonStore;
 import com.itemsmith.ability.AbilityStorage;
 import com.itemsmith.editor.ItemStamp;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -15,7 +16,6 @@ import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -92,30 +92,22 @@ public final class EditJournal {
             Itemsmith.LOGGER.info("[Itemsmith] Journal loaded: {} entries.", ENTRIES.size());
         } catch (IOException | RuntimeException e) {
             // A corrupt journal must not stop a server from starting; it is a record, not state.
-            Itemsmith.LOGGER.error("[Itemsmith] Could not read the journal; starting a fresh one.", e);
+            JsonStore.setAside(file, e);
         }
     }
 
     public static void save() {
         if (file == null || !dirty) return;
 
-        try (Writer writer = Files.newBufferedWriter(file)) {
-            synchronized (ENTRIES) {
-                GSON.toJson(ENTRIES, writer);
-            }
-        } catch (IOException e) {
-            Itemsmith.LOGGER.error("[Itemsmith] Could not write the journal.", e);
+        String entries;
+        synchronized (ENTRIES) {
+            entries = GSON.toJson(ENTRIES);
         }
-
-        try (Writer writer = Files.newBufferedWriter(snapshotFile)) {
-            synchronized (SNAPSHOTS) {
-                GSON.toJson(SNAPSHOTS, writer);
-            }
-        } catch (IOException e) {
-            Itemsmith.LOGGER.error("[Itemsmith] Could not write the snapshots.", e);
+        String snapshots;
+        synchronized (SNAPSHOTS) {
+            snapshots = GSON.toJson(SNAPSHOTS);
         }
-
-        dirty = false;
+        dirty = !(JsonStore.write(file, entries) & JsonStore.write(snapshotFile, snapshots));
     }
 
     private static void loadSnapshots() {
@@ -127,7 +119,7 @@ public final class EditJournal {
             if (loaded != null) SNAPSHOTS.putAll(loaded);
         } catch (IOException | RuntimeException e) {
             // A lost snapshot costs a refund, not a server. Carry on with the journal alone.
-            Itemsmith.LOGGER.error("[Itemsmith] Could not read the snapshots.", e);
+            JsonStore.setAside(snapshotFile, e);
         }
     }
 

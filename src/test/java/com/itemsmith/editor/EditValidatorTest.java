@@ -422,4 +422,26 @@ class EditValidatorTest {
                         EquipmentSlotGroup.MAINHAND)
                 .build();
     }
+
+    @Test
+    @DisplayName("a cooldown written while the editor is open does not read as a moved item")
+    void runtimeStateIsNotAChange() {
+        ItemStack original = new ItemStack(Items.STICK);
+        EditSession session = sessionFor(original, ALL_NODES);
+
+        ItemStack live = original.copy();
+        com.itemsmith.ability.ItemRuntime.startCooldown(live, "ability_0", 5);
+        com.itemsmith.ability.ItemRuntime.incrementCounter(live);
+        assertTrue(EditValidator.validateSlotUnchanged(live, session).ok());
+    }
+
+    @Test
+    @DisplayName("an edit cannot multiply the stack")
+    void raisedCountIsRefused() {
+        ItemStack original = new ItemStack(Items.STICK);
+        ItemStack edited = original.copy();
+        edited.setCount(64);
+        assertEquals(EditValidator.KEY_COUNT, EditValidator.validate(
+                edited, sessionFor(original, ALL_NODES), ALL_NODES, LIMITS).messageKey());
+    }
 }

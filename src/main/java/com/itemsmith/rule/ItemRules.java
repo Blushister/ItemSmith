@@ -76,6 +76,19 @@ public final class ItemRules {
         return rules == null ? "" : rules.getString(KEY_OWNER);
     }
 
+    /** Free again for its next first user. */
+    public static void releaseOwner(ItemStack stack) {
+        if (!owner(stack).isEmpty()) update(stack, rules -> rules.remove(KEY_OWNER));
+    }
+
+    /** True when the item is bound to somebody else. Never binds it. */
+    public static boolean isStranger(ItemStack stack, UUID who) {
+        if (!mayHaveRules(stack) || !ownerLock(stack)) return false;
+
+        String owner = owner(stack);
+        return !owner.isEmpty() && !owner.equals(who.toString());
+    }
+
     /**
      * Binds the item to a player.
      *
